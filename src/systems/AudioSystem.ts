@@ -1,11 +1,19 @@
 // Efek suara sederhana yang disintesis dengan Web Audio (tanpa file audio).
 type Sfx = 'hoe' | 'water' | 'plant' | 'harvest' | 'coin' | 'click' | 'error' | 'sleep' | 'talk' | 'step' | 'refill';
 
+function readMuted(): boolean {
+  try {
+    return localStorage.getItem('ladang-mungil:muted') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export class AudioSystem {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
-  muted = localStorage.getItem('ladang-mungil:muted') === '1';
+  muted = readMuted();
 
   /** Harus dipanggil dari gesture pengguna (tap/klik/tombol) karena aturan browser. */
   unlock(): void {
@@ -26,7 +34,11 @@ export class AudioSystem {
 
   setMuted(m: boolean): void {
     this.muted = m;
-    localStorage.setItem('ladang-mungil:muted', m ? '1' : '0');
+    try {
+      localStorage.setItem('ladang-mungil:muted', m ? '1' : '0');
+    } catch {
+      /* penyimpanan tidak tersedia */
+    }
   }
 
   private tone(freq: number, dur: number, type: OscillatorType, vol = 0.5, delay = 0, slideTo?: number): void {
