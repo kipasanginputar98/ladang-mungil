@@ -62,10 +62,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const body = this.body as Phaser.Physics.Arcade.Body;
     if (time < this.lockUntil) dir = { x: 0, y: 0 };
     body.setVelocity(dir.x * BALANCE.playerSpeed, dir.y * BALANCE.playerSpeed);
-    const moving = dir.x !== 0 || dir.y !== 0;
+    const mag = Math.hypot(dir.x, dir.y);
+    const moving = mag > 0.01;
     if (moving) {
-      this.facing = dir.x > 0 ? 'right' : dir.x < 0 ? 'left' : dir.y > 0 ? 'down' : 'up';
+      // arah hadap tetap 4 arah, mengikuti sumbu dominan
+      this.facing = Math.abs(dir.x) >= Math.abs(dir.y) ? (dir.x > 0 ? 'right' : 'left') : dir.y > 0 ? 'down' : 'up';
       this.anims.play(`player_walk_${this.facing}`, true);
+      // kecepatan animasi kaki mengikuti kecepatan jalan (joystick analog)
+      this.anims.timeScale = Math.max(0.45, Math.min(1, mag));
     } else if (this.anims.isPlaying) {
       this.anims.stop();
       this.setFrame(`player_${this.facing}_0`);

@@ -18,6 +18,11 @@ export class TimeSystem {
   reset(): void {
     this.acc = 0;
   }
+
+  /** Pecahan menit berjalan (0..1), untuk animasi yang halus di antara menit game. */
+  get fraction(): number {
+    return Math.min(1, this.acc / BALANCE.realMsPerGameMinute);
+  }
 }
 
 export function seasonId(s: GameState): SeasonId {
@@ -51,16 +56,40 @@ export function advanceDay(s: GameState): boolean {
   return false;
 }
 
-/** Warna dan kegelapan overlay malam berdasarkan jam. */
+// Titik kunci warna langit (jam, warna overlay, alpha). Di antaranya diinterpolasi halus.
+const SKY: [number, number, number][] = [
+  [0, 0x10143a, 0.62],
+  [5.5, 0x1a1f4a, 0.5],
+  [6, 0x4a3a7a, 0.32],
+  [7, 0xffb070, 0.06],
+  [8, 0xffffff, 0],
+  [16, 0xffffff, 0],
+  [17.5, 0xff8a40, 0.14],
+  [19, 0xc0506a, 0.26],
+  [20.5, 0x2a2560, 0.46],
+  [22, 0x10143a, 0.58],
+  [26, 0x10143a, 0.62],
+];
+
+function lerpColor(a: number, b: number, t: number): number {
+  const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+  const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+  return (Math.round(ar + (br - ar) * t) << 16) | (Math.round(ag + (bg - ag) * t) << 8) | Math.round(ab + (bb - ab) * t);
+}
+
+/** Warna dan kegelapan overlay berdasarkan jam (menit boleh pecahan, hasil kontinu). */
 export function daylight(minute: number): { color: number; alpha: number } {
-  const h = minute / 60;
-  // 06-17 terang, 17-20 senja, 20+ malam
-  if (h < 6.5) return { color: 0x1a1f4a, alpha: 0.35 * (1 - (h - 6) / 0.5) };
-  if (h < 17) return { color: 0x000000, alpha: 0 };
-  if (h < 19) return { color: 0xff7a3a, alpha: ((h - 17) / 2) * 0.22 };
-  if (h < 21) {
-    const t = (h - 19) / 2;
-    return { color: t < 0.5 ? 0x7a3a6a : 0x1a1f4a, alpha: 0.22 + t * 0.3 };
+  const h = Math.max(0, Math.min(26, minute / 60));
+  for (let i = 0; i < SKY.length - 1; i++) {
+    const [h0, c0, a0] = SKY[i];
+    const [h1, c1, a1] = SKY[i + 1];
+    if (h >= h0 && h <= h1) {
+      const t = (h - h0) / (h1 - h0);
+      const e = t * t * (3 - 2 * t); // smoothstep
+      // warna "putih" ber-alpha 0 jangan ikut dicampur, supaya tidak ada kilatan pucat
+      const c = a0 === 0 ? c1 : a1 === 0 ? c0 : lerpColor(c0, c1, e);
+      return { color: c, alpha: a0 + (a1 - a0) * e };
+    }
   }
-  return { color: 0x10143a, alpha: Math.min(0.62, 0.52 + (h - 21) * 0.02) };
+  return { color: 0x10143a, alpha: 0.62 };
 }

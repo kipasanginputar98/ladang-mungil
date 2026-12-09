@@ -85,20 +85,22 @@ export class InputSystem {
     return had;
   }
 
-  /** Arah gerak 4 arah (sumbu dominan menang). */
+  /**
+   * Arah gerak. Keyboard: 4 arah (sumbu dominan menang).
+   * Joystick: analog 360°, panjang vektor 0..1 = kecepatan (dengan deadzone).
+   */
   move(): { x: number; y: number } {
-    let x = (this.isDown('right') ? 1 : 0) - (this.isDown('left') ? 1 : 0);
-    let y = (this.isDown('down') ? 1 : 0) - (this.isDown('up') ? 1 : 0);
-    if (x === 0 && y === 0) {
-      const len = Math.hypot(this.axis.x, this.axis.y);
-      if (len > 0.25) {
-        x = this.axis.x;
-        y = this.axis.y;
-      }
+    const x = (this.isDown('right') ? 1 : 0) - (this.isDown('left') ? 1 : 0);
+    const y = (this.isDown('down') ? 1 : 0) - (this.isDown('up') ? 1 : 0);
+    if (x !== 0 || y !== 0) {
+      if (Math.abs(x) >= Math.abs(y)) return { x: Math.sign(x), y: 0 };
+      return { x: 0, y: Math.sign(y) };
     }
-    if (x === 0 && y === 0) return { x: 0, y: 0 };
-    if (Math.abs(x) >= Math.abs(y)) return { x: Math.sign(x), y: 0 };
-    return { x: 0, y: Math.sign(y) };
+    const len = Math.hypot(this.axis.x, this.axis.y);
+    const dead = 0.18;
+    if (len <= dead) return { x: 0, y: 0 };
+    const mag = Math.min(1, (len - dead) / (1 - dead));
+    return { x: (this.axis.x / len) * mag, y: (this.axis.y / len) * mag };
   }
 
   endFrame(): void {

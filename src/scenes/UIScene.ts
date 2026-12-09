@@ -258,7 +258,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   update(): void {
-    const d = daylight(ctx.state.minute);
+    const d = daylight(ctx.state.minute + (ctx.modal || ctx.busy ? 0 : ctx.time.fraction));
     this.overlay.setFillStyle(d.color, d.alpha);
     this.hud?.update();
     if (this.modal) this.modal.update();

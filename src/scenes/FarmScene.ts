@@ -101,8 +101,12 @@ export class FarmScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setBounds(0, 0, W, H);
     cam.setRoundPixels(true);
-    cam.startFollow(this.player, true, 1, 1);
     this.onResize();
+    this.followCamera(0, true);
+    // setelah physics menyinkronkan posisi sprite, baru kamera digeser (tanpa lag 1 frame)
+    const onPost = (_t: number, d: number) => this.followCamera(d);
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, onPost);
+    this.cleanup.push(() => this.events.off(Phaser.Scenes.Events.POST_UPDATE, onPost));
     this.scale.on('resize', this.onResize, this);
     this.cleanup.push(() => this.scale.off('resize', this.onResize, this));
     cam.fadeIn(300);
@@ -146,6 +150,29 @@ export class FarmScene extends Phaser.Scene {
   private onResize(): void {
     const z = worldZoom(this.scale.width, this.scale.height);
     this.cameras.main.setZoom(z);
+    this.followCamera(0, true);
+  }
+
+  // Kamera mengikuti pemain dengan smoothing eksponensial (tidak tergantung FPS),
+  // lalu posisinya dibulatkan ke grid pixel layar supaya sprite tidak bergetar.
+  private camPos = { x: 0, y: 0 };
+  private followCamera(deltaMs: number, snap = false): void {
+    const cam = this.cameras.main;
+    if (!this.player) return;
+    const tx = cam.clampX(this.player.x - cam.width / 2);
+    const ty = cam.clampY(this.player.y - 8 - cam.height / 2);
+    if (snap) {
+      this.camPos.x = tx;
+      this.camPos.y = ty;
+    } else {
+      const t = 1 - Math.exp(-(deltaMs / 1000) * 12);
+      this.camPos.x += (tx - this.camPos.x) * t;
+      this.camPos.y += (ty - this.camPos.y) * t;
+      if (Math.abs(tx - this.camPos.x) < 0.05) this.camPos.x = tx;
+      if (Math.abs(ty - this.camPos.y) < 0.05) this.camPos.y = ty;
+    }
+    const z = cam.zoom;
+    cam.setScroll(Math.round(this.camPos.x * z) / z, Math.round(this.camPos.y * z) / z);
   }
 
   // ---------- tampilan tanah & tanaman ----------
@@ -199,7 +226,7 @@ export class FarmScene extends Phaser.Scene {
         color,
         stroke: '#120c1a',
         strokeThickness: 2,
-        resolution: 4,
+        resolution: Math.max(2, this.cameras.main.zoom),
       })
       .setOrigin(0.5, 1)
       .setDepth(DEPTH.FX + 1);
@@ -416,6 +443,7 @@ export class FarmScene extends Phaser.Scene {
       for (let y = 0; y < MAP.height; y++) for (let x = 0; x < MAP.width; x++) if (isField(x, y)) this.refreshTile(x, y);
       this.player.setPosition(s.player.x * TILE + TILE / 2, s.player.y * TILE + TILE - 1);
       this.player.face('down');
+      this.followCamera(0, true);
       ctx.time.reset();
       saveGame(ctx.slot, s);
       bus.emit(EV.NEW_DAY, sum);
