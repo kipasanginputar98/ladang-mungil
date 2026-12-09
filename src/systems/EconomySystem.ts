@@ -41,7 +41,7 @@ export function ship(s: GameState, index: number): string {
   const slot = s.inventory[index];
   if (!slot) return 'Pilih hasil panen dulu, lalu masukkan ke kotak.';
   const def = ITEMS[slot.id];
-  if (def.kind !== 'crop') return 'Kotak ini untuk hasil panen.';
+  if (def.kind !== 'crop' && def.kind !== 'product') return 'Kotak ini untuk hasil panen dan ternak.';
   const taken = removeAt(s, index, slot.qty)!;
   const existing = s.shipping.find((x) => x.id === taken.id);
   if (existing) existing.qty += taken.qty;

@@ -57,9 +57,12 @@ export class ListMenu {
       this.container.add(bg);
       let tx = 3 * s;
       if (item.icon) {
-        const ic = this.scene.add.image(3 * s, y + this.rowH / 2, 'atlas', item.icon).setOrigin(0, 0.5).setScale(Math.max(1, s * 0.6));
+        const box = 16 * Math.max(1, s * 0.6);
+        const ic = this.scene.add.image(3 * s + box / 2, y + this.rowH / 2, 'atlas', item.icon);
+        // ikon lebar (mis. sapi) dikecilkan supaya muat di kotak yang sama
+        ic.setScale(box / Math.max(16, ic.width, ic.height));
         this.container.add(ic);
-        tx += 16 * Math.max(1, s * 0.6) + 2 * s;
+        tx += box + 2 * s;
       }
       const alpha = item.enabled === false ? 0.45 : 1;
       this.container.add(text(this.scene, tx, y + this.rowH / 2, item.label, s).setOrigin(0, 0.5).setAlpha(alpha));

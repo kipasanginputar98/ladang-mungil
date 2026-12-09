@@ -7,6 +7,8 @@ import { plotKey } from '../core/state';
 import { ITEMS, MAP, NPC } from '../data';
 import { Player } from '../entities/Player';
 import { Npc } from '../entities/Npc';
+import { Animal } from '../entities/Animal';
+import { fillTrough, interactAnimal } from '../systems/AnimalSystem';
 import { getPlot, harvest, isField, isRipe, plant, till, water } from '../systems/FarmSystem';
 import { selectedSlot, removeAt, select, HOTBAR } from '../systems/InventorySystem';
 import { ship } from '../systems/EconomySystem';
@@ -22,6 +24,8 @@ export class FarmScene extends Phaser.Scene {
   private layer!: Phaser.Tilemaps.TilemapLayer;
   private player!: Player;
   private npc!: Npc;
+  private animals: Animal[] = [];
+  private troughImg!: Phaser.GameObjects.Image;
   private cropSprites = new Map<string, Phaser.GameObjects.Image>();
   private cursor!: Phaser.GameObjects.Image;
   private target = { x: 0, y: 0 };
@@ -82,10 +86,30 @@ export class FarmScene extends Phaser.Scene {
       .setDepth(DEPTH.WORLD + bin.y * TILE + TILE);
     block(bin.x * TILE + 1, bin.y * TILE + 4, TILE - 2, TILE - 4);
 
+    // ---- kandang ternak ----
+    const pen = MAP.objects.pen;
+    this.add
+      .image(pen.barn.x * TILE, (pen.barn.y + pen.barn.h) * TILE, 'atlas', 'barn')
+      .setOrigin(0, 1)
+      .setDepth(DEPTH.WORLD + (pen.barn.y + pen.barn.h) * TILE);
+    block(pen.barn.x * TILE, pen.barn.y * TILE, pen.barn.w * TILE, pen.barn.h * TILE);
+    this.troughImg = this.add
+      .image(pen.trough.x * TILE, (pen.trough.y + 1) * TILE + 1, 'atlas', 'trough_empty')
+      .setOrigin(0, 1)
+      .setDepth(DEPTH.WORLD + (pen.trough.y + 1) * TILE);
+    block(pen.trough.x * TILE, pen.trough.y * TILE + 4, pen.trough.w * TILE, TILE - 4);
+    this.animals = [];
+    this.syncAnimals();
+
     // ---- tanah & tanaman dari save ----
     for (let y = 0; y < MAP.height; y++) for (let x = 0; x < MAP.width; x++) if (isField(x, y)) this.refreshTile(x, y);
 
     // ---- karakter ----
+    // save lama bisa menyimpan posisi yang sekarang tertutup objek baru (mis. kandang): pindah ke depan pintu
+    if (!this.walkable(s.player.x, s.player.y)) {
+      const door = MAP.objects.house.door;
+      s.player = { x: door.x, y: door.y + 1, facing: 'down' };
+    }
     this.player = new Player(this, s.player.x, s.player.y);
     this.player.face(s.player.facing);
     this.npc = new Npc(this, MAP.objects.npc.spawn, MAP.objects.npc.route);
@@ -120,6 +144,7 @@ export class FarmScene extends Phaser.Scene {
     on(EV.WORLD_CLICK, (sx: number, sy: number) => this.onWorldClick(sx, sy));
     on(EV.QUIT_TO_MENU, () => this.quitToMenu());
     on(EV.MODAL_CLOSED, () => (this.npc.talking = false));
+    on(EV.ANIMALS_CHANGED, () => this.syncAnimals());
 
     const onHide = () => {
       if (document.visibilityState === 'hidden') this.save();
@@ -145,6 +170,52 @@ export class FarmScene extends Phaser.Scene {
       ];
       tips.forEach((t, i) => this.time.delayedCall(800 + i * 2600, () => this.toast(t)));
     }
+  }
+
+  private walkable(tx: number, ty: number): boolean {
+    const ch = MAP.ground[ty]?.[tx];
+    if (!ch || ch === 'T' || ch === '~' || ch === '-' || ch === '|') return false;
+    const { house, shop, bin, pen } = MAP.objects;
+    if (inRect(house, tx, ty) || inRect(shop, tx, ty) || inRect(pen.barn, tx, ty)) return false;
+    if (tx === bin.x && ty === bin.y) return false;
+    if (ty === pen.trough.y && tx >= pen.trough.x && tx < pen.trough.x + pen.trough.w) return false;
+    return true;
+  }
+
+  /** Samakan sprite hewan dengan ctx.state.animals (setelah beli, tidur, atau load). */
+  private syncAnimals(): void {
+    const s = ctx.state;
+    const keep = new Set(s.animals.map((a) => a.uid));
+    this.animals = this.animals.filter((a) => {
+      if (keep.has(a.uid)) return true;
+      a.destroy();
+      return false;
+    });
+    for (const st of s.animals) {
+      const existing = this.animals.find((a) => a.uid === st.uid);
+      if (existing) {
+        existing.data_ = st;
+        existing.refresh();
+      } else this.animals.push(new Animal(this, st, MAP.objects.pen.roam));
+    }
+    this.troughImg?.setFrame(s.pen.feed > 0 ? 'trough_full' : 'trough_empty');
+  }
+
+  private animalAt(tx: number, ty: number): Animal | null {
+    const cx = tx * TILE + TILE / 2;
+    const cy = ty * TILE + TILE / 2;
+    const pf = this.player.feet;
+    let best: Animal | null = null;
+    let bestD = Infinity;
+    for (const a of this.animals) {
+      const ay = a.y - 4;
+      const d = Math.min(Phaser.Math.Distance.Between(a.x, ay, cx, cy), Phaser.Math.Distance.Between(a.x, ay, pf.x, pf.y) + 4);
+      if (d < 14 && d < bestD) {
+        best = a;
+        bestD = d;
+      }
+    }
+    return best;
   }
 
   private onResize(): void {
@@ -318,6 +389,38 @@ export class FarmScene extends Phaser.Scene {
       return;
     }
 
+    // ternak: palung & hewan
+    const pen = MAP.objects.pen;
+    if (ty === pen.trough.y && tx >= pen.trough.x && tx < pen.trough.x + pen.trough.w) {
+      const r = fillTrough(s);
+      if (r.added > 0) {
+        ctx.audio.play('plant');
+        this.burst((pen.trough.x + 1) * TILE, pen.trough.y * TILE + 8, 0xe8cf86, 10, 'px', 12);
+        this.troughImg.setFrame('trough_full');
+        this.player.useTool(time);
+        this.toast(r.msg);
+      } else this.fail(r.msg);
+      return;
+    }
+    const animal = inRect(pen, tx, ty) || inRect(pen, this.player.tile.x, this.player.tile.y) ? this.animalAt(tx, ty) : null;
+    if (animal) {
+      const r = interactAnimal(s, animal.uid);
+      if (r.type === 'collect') {
+        ctx.audio.play('harvest');
+        this.flyIcon(animal.x, animal.y - 14, `icon_${r.item}`);
+        this.floatText(animal.x, animal.y - 16, r.msg, '#fff3a6');
+        animal.refresh();
+        animal.hop();
+      } else if (r.type === 'pet') {
+        ctx.audio.play('plant');
+        animal.hop();
+        this.burst(animal.x, animal.y - 10, 0xffffff, 3, 'heart', 10);
+        this.toast(r.msg);
+      } else if (r.type === 'info') this.toast(r.msg);
+      else this.fail(r.msg);
+      return;
+    }
+
     const slot = selectedSlot(s);
     const def = slot ? ITEMS[slot.id] : null;
     const px = tx * TILE + TILE / 2;
@@ -446,6 +549,7 @@ export class FarmScene extends Phaser.Scene {
       this.followCamera(0, true);
       ctx.time.reset();
       saveGame(ctx.slot, s);
+      this.syncAnimals();
       bus.emit(EV.NEW_DAY, sum);
       bus.emit(EV.STATE_CHANGED);
       bus.emit(EV.INVENTORY_CHANGED);
@@ -475,6 +579,7 @@ export class FarmScene extends Phaser.Scene {
     const inp = ctx.input;
     const frozen = !!ctx.modal || ctx.busy;
     this.npc.tick(time, this.player.feet, frozen);
+    if (!ctx.busy) for (const a of this.animals) a.tick(time, delta);
 
     if (frozen) {
       this.player.move({ x: 0, y: 0 }, time);

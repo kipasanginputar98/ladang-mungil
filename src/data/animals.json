@@ -1,0 +1,49 @@
+{
+  "_doc": "Data ternak. produceDays = berapa hari (yang hewannya diberi makan) sampai produk siap. art.type: chicken | cow | sheep. happiness: 0..max.",
+  "animals": [
+    {
+      "id": "ayam",
+      "name": "Ayam",
+      "price": 300,
+      "produceDays": 1,
+      "product": { "id": "telur", "name": "Telur", "price": 50 },
+      "speed": 16,
+      "art": { "type": "chicken", "body": "#f6f1e7", "shade": "#d8cfc0", "accent": "#e2483b" }
+    },
+    {
+      "id": "domba",
+      "name": "Domba",
+      "price": 800,
+      "produceDays": 3,
+      "product": { "id": "wol", "name": "Wol", "price": 300 },
+      "speed": 12,
+      "art": { "type": "sheep", "body": "#f2ead8", "shade": "#d6caa8", "accent": "#3a3036" }
+    },
+    {
+      "id": "sapi",
+      "name": "Sapi",
+      "price": 1000,
+      "produceDays": 2,
+      "product": { "id": "susu", "name": "Susu", "price": 130 },
+      "speed": 10,
+      "art": { "type": "cow", "body": "#f4efe6", "shade": "#2e2a2c", "accent": "#f0a0a8" }
+    }
+  ],
+  "feed": { "id": "pakan", "name": "Pakan", "price": 10, "desc": "Isi palung di kandang. 1 pakan = makan 1 hewan untuk 1 hari." },
+  "pen": {
+    "levels": [
+      { "capacity": 4, "price": 0 },
+      { "capacity": 8, "price": 2000 },
+      { "capacity": 12, "price": 5000 }
+    ]
+  },
+  "happiness": {
+    "max": 255,
+    "start": 120,
+    "fed": 15,
+    "unfed": -40,
+    "petted": 12,
+    "noProduceBelow": 60,
+    "doubleAbove": 200
+  }
+}

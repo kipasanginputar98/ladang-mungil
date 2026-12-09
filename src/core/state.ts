@@ -20,6 +20,23 @@ export interface Plot {
   crop: CropState | null;
 }
 
+export interface AnimalState {
+  uid: string;
+  kind: string; // id di animals.json
+  name: string;
+  happiness: number;
+  fedToday: boolean;
+  pettedToday: boolean;
+  daysSinceProduce: number;
+  /** Produk yang siap diambil (null = belum ada). */
+  product: Slot | null;
+}
+
+export interface PenState {
+  level: number; // indeks di animals.json pen.levels
+  feed: number; // isi palung (porsi pakan)
+}
+
 export interface GameState {
   day: number; // 1..daysPerSeason
   season: number; // 0..3
@@ -38,6 +55,8 @@ export interface GameState {
   friendship: number;
   talkedToday: boolean;
   stats: { harvested: number; earned: number };
+  animals: AnimalState[];
+  pen: PenState;
 }
 
 export function newGameState(): GameState {
@@ -63,6 +82,8 @@ export function newGameState(): GameState {
     friendship: 0,
     talkedToday: false,
     stats: { harvested: 0, earned: 0 },
+    animals: [],
+    pen: { level: 0, feed: 0 },
   };
 }
 

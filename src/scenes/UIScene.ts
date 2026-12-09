@@ -217,6 +217,8 @@ export class UIScene extends Phaser.Scene {
     this.hotbar?.refresh();
     const parts = [sum.title];
     if (sum.seasonChanged) parts.push('Musim berganti!');
+    if (sum.produced > 0) parts.push(`${sum.produced} produk ternak siap diambil`);
+    if (sum.hungry > 0) parts.push(`${sum.hungry} hewan kelaparan!`);
     if (sum.earned > 0) {
       parts.push(`Penjualan: +${sum.earned}G`);
       ctx.audio.play('coin');

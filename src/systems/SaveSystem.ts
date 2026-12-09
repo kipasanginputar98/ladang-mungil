@@ -16,7 +16,10 @@ export interface SaveEnvelope {
  * Migrasi: setiap fungsi mengubah data dari versi N ke N+1.
  * Contoh: kalau nanti SAVE_VERSION = 2, tambahkan `1: (s) => ({ ...s, fieldBaru: 0 })`.
  */
-const MIGRATIONS: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {};
+const MIGRATIONS: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {
+  // v1 -> v2: fitur beternak. Save lama mendapat kandang kosong level 1.
+  1: (s) => ({ ...s, animals: [], pen: { level: 0, feed: 0 } }),
+};
 
 function migrate(env: SaveEnvelope): SaveEnvelope {
   let v = env.version ?? 1;

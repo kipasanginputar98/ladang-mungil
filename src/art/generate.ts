@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { PixelCanvas, rng, SheetBuilder } from './PixelCanvas';
 import { P } from './palette';
-import { CROPS, type CropDef } from '../data';
+import { ANIMALS, CROPS, type AnimalDef, type CropDef } from '../data';
 import { TILE, TILE_COUNT } from '../config';
 
 type Facing = 'down' | 'up' | 'left' | 'right';
@@ -377,6 +377,102 @@ function witheredFrame(): PixelCanvas {
   return pc;
 }
 
+
+// ---------- Ternak ----------
+function animalFrame(a: AnimalDef, frame: number): PixelCanvas {
+  const { body, shade, accent } = a.art;
+  const step = frame === 1 ? 1 : 0;
+  if (a.art.type === 'chicken') {
+    const pc = new PixelCanvas(14, 14);
+    const by = 4 + (frame === 1 ? 1 : 0);
+    pc.rect(3, by + 2, 8, 5, body).rect(2, by + 3, 1, 3, body).rect(4, by + 6, 6, 1, shade);
+    pc.rect(1, by + 2, 2, 2, body); // ekor
+    pc.rect(8, by - 1, 4, 4, body).set(10, by, P.outline); // kepala
+    pc.rect(12, by + 1, 2, 1, '#f2a33a'); // paruh
+    pc.rect(9, by - 2, 2, 1, accent).set(11, by + 2, accent);
+    pc.rect(5, by + 3, 3, 2, shade);
+    pc.set(6 - step, 12, '#f2a33a').set(6 - step, 13, '#f2a33a').set(8 + step, 12, '#f2a33a').set(8 + step, 13, '#f2a33a');
+    pc.outline(P.outline);
+    return pc;
+  }
+  if (a.art.type === 'sheep') {
+    const pc = new PixelCanvas(20, 16);
+    for (const [x, y, r] of [[6, 7, 3.5], [10, 6, 4], [14, 7, 3.5], [8, 9, 3.5], [12, 9, 3.5]] as const) pc.disc(x, y, r, body);
+    for (const [x, y] of [[7, 5], [11, 4], [14, 6], [9, 9]] as const) pc.set(x, y, '#ffffff');
+    for (const [x, y] of [[5, 10], [12, 11], [15, 9]] as const) pc.set(x, y, shade);
+    pc.rect(15, 4, 4, 5, accent).set(18, 5, '#ffffff').rect(14, 4, 2, 2, body); // kepala
+    const lx = [6, 9, 12, 14];
+    lx.forEach((x, i) => pc.rect(x + (i % 2 === 0 ? step : -step), 12, 1, 3, accent));
+    pc.outline(P.outline);
+    return pc;
+  }
+  // sapi
+  const pc = new PixelCanvas(24, 18);
+  pc.rect(3, 5, 15, 8, body).rect(2, 6, 1, 4, body);
+  pc.rect(5, 6, 4, 3, shade).rect(11, 9, 4, 3, shade).rect(14, 5, 3, 2, shade);
+  pc.rect(17, 3, 5, 6, body).rect(18, 3, 2, 2, shade).set(20, 5, P.outline);
+  pc.rect(20, 7, 3, 3, accent).set(21, 8, '#b06070');
+  pc.set(18, 2, '#e8dcc0').set(21, 2, '#e8dcc0');
+  pc.rect(9, 13, 3, 1, accent); // ambing
+  pc.rect(1, 6, 1, 5, shade); // ekor
+  const lx = [4, 7, 13, 16];
+  lx.forEach((x, i) => pc.rect(x + (i % 2 === 0 ? step : -step), 13, 2, 4, i % 2 ? body : shade).set(x + (i % 2 === 0 ? step : -step), 16, P.outline));
+  pc.outline(P.outline);
+  return pc;
+}
+
+function iconProduct(a: AnimalDef): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  if (a.art.type === 'chicken') {
+    pc.disc(8, 9, 4.5, '#f6ead0').rect(6, 4, 4, 2, '#f6ead0').set(6, 7, '#ffffff').set(6, 8, '#ffffff').rect(5, 12, 6, 1, '#d8c7a0');
+  } else if (a.art.type === 'cow') {
+    pc.rect(5, 6, 6, 8, '#ffffff').rect(6, 3, 4, 3, '#ffffff').rect(6, 2, 4, 1, '#5aa7d6').rect(5, 9, 6, 2, '#5aa7d6').rect(6, 7, 1, 6, '#e6eef5');
+  } else {
+    pc.disc(8, 9, 5, a.art.body).disc(6, 7, 2, '#ffffff');
+    for (let i = 0; i < 4; i++) pc.set(5 + i * 2, 12 - (i % 2), a.art.shade);
+    pc.rect(12, 12, 3, 1, a.art.shade);
+  }
+  pc.outline(P.outline);
+  return pc;
+}
+
+function iconFeed(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  pc.rect(3, 5, 10, 9, '#c9a65a').rect(3, 5, 10, 1, '#e8cf86').rect(3, 13, 10, 1, '#9b7a3a');
+  pc.rect(4, 2, 8, 3, '#e8cf86');
+  for (let x = 4; x < 12; x += 2) pc.set(x, 1, '#d9bd6e').set(x + 1, 3, '#b8963f');
+  pc.rect(7, 7, 2, 4, '#7cb342');
+  pc.outline(P.outline);
+  return pc;
+}
+
+function trough(full: boolean): PixelCanvas {
+  const pc = new PixelCanvas(32, 14);
+  pc.rect(1, 4, 30, 8, P.woodDark).rect(2, 5, 28, 5, full ? '#d9bd6e' : P.trunkDark);
+  if (full) for (let x = 3; x < 29; x += 3) pc.set(x, 4, '#e8cf86').set(x + 1, 5, '#b8963f');
+  pc.rect(1, 10, 30, 2, P.wood).rect(2, 12, 2, 2, P.woodDark).rect(28, 12, 2, 2, P.woodDark);
+  pc.outline(P.outline);
+  return pc;
+}
+
+function barn(): PixelCanvas {
+  const pc = new PixelCanvas(48, 44);
+  const red = '#b5473f';
+  const redDark = '#8c3430';
+  pc.rect(3, 18, 42, 26, red);
+  for (let x = 5; x < 44; x += 4) pc.rect(x, 18, 1, 26, redDark);
+  for (let y = 0; y < 18; y++) {
+    const inset = Math.max(0, 18 - y) + 1;
+    pc.rect(inset, y + 2, 48 - inset * 2, 1, y % 3 === 0 ? '#6e5a50' : '#857066');
+  }
+  pc.rect(1, 18, 46, 2, '#5a4840');
+  pc.rect(17, 26, 14, 18, P.cream).rect(19, 28, 10, 16, redDark).rect(19, 28, 10, 1, P.cream);
+  for (let i = 0; i < 10; i++) pc.set(19 + i, 28 + Math.floor(i * 1.6), P.cream).set(28 - i, 28 + Math.floor(i * 1.6), P.cream);
+  pc.rect(20, 8, 8, 6, P.cream).rect(21, 9, 6, 4, '#3a2a28');
+  pc.outline(P.outline);
+  return pc;
+}
+
 // ---------- Ikon item ----------
 function iconHoe(): PixelCanvas {
   const pc = new PixelCanvas(16, 16);
@@ -484,6 +580,14 @@ export function generateTextures(scene: Phaser.Scene): void {
     sheet.add(`icon_crop_${c.id}`, iconCrop(c));
   }
   sheet.add('crop_withered', witheredFrame());
+  for (const a of ANIMALS) {
+    for (let f = 0; f < 2; f++) sheet.add(`animal_${a.id}_${f}`, animalFrame(a, f));
+    sheet.add(`icon_${a.product.id}`, iconProduct(a));
+  }
+  sheet.add('icon_pakan', iconFeed());
+  sheet.add('trough_empty', trough(false));
+  sheet.add('trough_full', trough(true));
+  sheet.add('barn', barn());
   sheet.add('icon_hoe', iconHoe());
   sheet.add('icon_can', iconCan());
   sheet.add('icon_basket', iconBasket());
@@ -513,6 +617,16 @@ export function createAnimations(scene: Phaser.Scene): void {
         repeat: -1,
       });
     }
+  }
+  for (const a of ANIMALS) {
+    const key = `animal_walk_${a.id}`;
+    if (scene.anims.exists(key)) continue;
+    scene.anims.create({
+      key,
+      frames: [0, 1].map((i) => ({ key: 'atlas', frame: `animal_${a.id}_${i}` })),
+      frameRate: 5,
+      repeat: -1,
+    });
   }
 }
 

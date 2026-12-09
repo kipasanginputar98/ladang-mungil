@@ -4,6 +4,7 @@ import itemsJson from './items.json';
 import balanceJson from './balance.json';
 import npcJson from './npc.json';
 import mapJson from './map.json';
+import animalsJson from './animals.json';
 
 export type SeasonId = 'semi' | 'panas' | 'gugur' | 'dingin';
 
@@ -25,7 +26,7 @@ export interface CropDef {
   art: CropArt;
 }
 
-export type ItemKind = 'tool' | 'seed' | 'crop';
+export type ItemKind = 'tool' | 'seed' | 'crop' | 'product' | 'feed';
 
 export interface ItemDef {
   id: string;
@@ -46,6 +47,21 @@ export const CROPS: CropDef[] = cropsJson.crops as CropDef[];
 export const CROP_BY_ID: Record<string, CropDef> = Object.fromEntries(CROPS.map((c) => [c.id, c]));
 
 export const BALANCE = balanceJson;
+
+export interface AnimalDef {
+  id: string;
+  name: string;
+  price: number;
+  produceDays: number;
+  product: { id: string; name: string; price: number };
+  speed: number;
+  art: { type: 'chicken' | 'cow' | 'sheep'; body: string; shade: string; accent: string };
+}
+export const ANIMALS: AnimalDef[] = animalsJson.animals as AnimalDef[];
+export const ANIMAL_BY_ID: Record<string, AnimalDef> = Object.fromEntries(ANIMALS.map((a) => [a.id, a]));
+export const FEED = animalsJson.feed;
+export const PEN_LEVELS = animalsJson.pen.levels;
+export const HAPPY = animalsJson.happiness;
 export const SEASONS = balanceJson.seasons as { id: SeasonId; name: string }[];
 
 function buildItems(): Record<string, ItemDef> {
@@ -89,6 +105,29 @@ function buildItems(): Record<string, ItemDef> {
       cropId: c.id,
     };
   }
+  for (const a of ANIMALS) {
+    const p = a.product;
+    db[p.id] = {
+      id: p.id,
+      name: p.name,
+      desc: `Dari ${a.name.toLowerCase()}. Harga jual ${p.price}G.`,
+      kind: 'product',
+      stackable: true,
+      sellPrice: p.price,
+      buyPrice: 0,
+      energy: 0,
+    };
+  }
+  db[FEED.id] = {
+    id: FEED.id,
+    name: FEED.name,
+    desc: FEED.desc,
+    kind: 'feed',
+    stackable: true,
+    sellPrice: 0,
+    buyPrice: FEED.price,
+    energy: 0,
+  };
   return db;
 }
 
@@ -136,6 +175,16 @@ export interface MapDef {
     house: { x: number; y: number; w: number; h: number; door: Pt };
     shop: { x: number; y: number; w: number; h: number; counter: Pt };
     bin: Pt;
+    pen: {
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      gate: Pt;
+      trough: { x: number; y: number; w: number };
+      barn: { x: number; y: number; w: number; h: number };
+      roam: { x: number; y: number; w: number; h: number };
+    };
     npc: { id: string; spawn: Pt; route: Pt[] };
   };
 }

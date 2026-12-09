@@ -20,4 +20,5 @@ export const EV = {
   REQUEST_SLEEP: 'request-sleep', // UI -> Farm setelah konfirmasi tidur
   QUIT_TO_MENU: 'quit-to-menu',
   OPEN_PAUSE: 'open-pause',
+  ANIMALS_CHANGED: 'animals-changed',
 } as const;

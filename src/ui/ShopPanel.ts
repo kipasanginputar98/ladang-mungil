@@ -5,15 +5,21 @@ import { bus, EV } from '../core/events';
 import { ITEMS } from '../data';
 import { itemIcon } from '../art/generate';
 import { buy, sellAt, shopStock } from '../systems/EconomySystem';
+import { buyAnimal, nextPenUpgrade, penCapacity, upgradePen } from '../systems/AnimalSystem';
+import { ANIMALS, FEED } from '../data';
 import { seasonName } from '../systems/TimeSystem';
 import { ListMenu, type ListItem } from './ListMenu';
 import type { Area, Modal } from './Modal';
 import { button, panel, text, type Button } from './widgets';
 
+type Tab = 'buy' | 'animal' | 'sell';
+const TABS: Tab[] = ['buy', 'animal', 'sell'];
+
 export class ShopPanel implements Modal {
   private container: Phaser.GameObjects.Container;
   private menu: ListMenu;
-  private tab: 'buy' | 'sell' = 'buy';
+  private tab: Tab = 'buy';
+  private page = 0;
   private goldText: Phaser.GameObjects.Text;
   private tabs: Button[] = [];
   private blocker: Phaser.GameObjects.Rectangle;
@@ -25,7 +31,7 @@ export class ShopPanel implements Modal {
   ) {
     const { s } = A;
     const w = Math.min(A.w, 180 * s);
-    const h = Math.min(A.h, 150 * s);
+    const h = Math.min(A.h, 160 * s);
     const x = A.x + (A.w - w) / 2;
     const y = A.y + (A.h - h) / 2;
     this.blocker = scene.add.rectangle(0, 0, scene.scale.width, scene.scale.height, 0x000000, 0.4).setOrigin(0).setDepth(90).setInteractive();
@@ -34,12 +40,11 @@ export class ShopPanel implements Modal {
     this.container.add(text(scene, x + 6 * s, y + 6 * s, `Kios Benih (${seasonName(ctx.state)})`, s, { color: '#f7c948' }));
     this.goldText = text(scene, x + w - 6 * s, y + 6 * s, '', s, { color: '#f7c948' }).setOrigin(1, 0);
     this.container.add(this.goldText);
-    const tw = (w - 16 * s) / 2 - 2 * s;
+    const gap = 3 * s;
+    const tw = (w - 12 * s - gap * 2) / 3;
     const ty = y + 18 * s;
-    this.tabs = [
-      button(scene, x + 6 * s, ty, tw, 13 * s, 'Beli', s, () => this.setTab('buy')),
-      button(scene, x + 10 * s + tw, ty, tw, 13 * s, 'Jual', s, () => this.setTab('sell')),
-    ];
+    const labels: Record<Tab, string> = { buy: 'Benih', animal: 'Ternak', sell: 'Jual' };
+    this.tabs = TABS.map((t, i) => button(scene, x + 6 * s + i * (tw + gap), ty, tw, 13 * s, labels[t], s, () => this.setTab(t)));
     this.tabs.forEach((b) => this.container.add(b.container));
     const close = button(scene, x + w - 18 * s, y + h - 18 * s, 13 * s, 13 * s, 'X', s, () => this.onClose(), { color: 0x8c3430 });
     this.container.add(close.container);
@@ -49,8 +54,9 @@ export class ShopPanel implements Modal {
     this.rebuild();
   }
 
-  private setTab(t: 'buy' | 'sell'): void {
+  private setTab(t: Tab): void {
     this.tab = t;
+    this.page = 0;
     this.menu.index = 0;
     ctx.audio.play('click');
     this.rebuild();
@@ -59,10 +65,40 @@ export class ShopPanel implements Modal {
   private rebuild(): void {
     const st = ctx.state;
     this.goldText.setText(`${st.gold}G`);
-    this.tabs[0].setColor(this.tab === 'buy' ? 0x4f8fd6 : 0x3a2e52);
-    this.tabs[1].setColor(this.tab === 'sell' ? 0x4f8fd6 : 0x3a2e52);
+    TABS.forEach((t, i) => this.tabs[i].setColor(this.tab === t ? 0x4f8fd6 : 0x3a2e52));
     let items: ListItem[];
-    if (this.tab === 'buy') {
+    const fail = (err: string | null) => {
+      if (err) {
+        ctx.audio.play('error');
+        bus.emit(EV.TOAST, err);
+      } else ctx.audio.play('coin');
+      this.rebuild();
+    };
+    if (this.tab === 'animal') {
+      const cap = penCapacity(st);
+      const full = st.animals.length >= cap;
+      items = ANIMALS.map((a) => ({
+        label: `${a.name} (${st.animals.length}/${cap})`,
+        right: `${a.price}G`,
+        icon: `animal_${a.id}_0`,
+        enabled: !full && st.gold >= a.price,
+        onSelect: () => {
+          const err = buyAnimal(st, a.id);
+          fail(err);
+          if (!err) bus.emit(EV.TOAST, `${a.name} sudah ada di kandang. Jangan lupa isi palung!`);
+        },
+      }));
+      items.push(
+        { label: 'Pakan x1', right: `${FEED.price}G`, icon: 'icon_pakan', enabled: st.gold >= FEED.price, onSelect: () => fail(buy(st, FEED.id, 1)) },
+        { label: 'Pakan x10', right: `${FEED.price * 10}G`, icon: 'icon_pakan', enabled: st.gold >= FEED.price * 10, onSelect: () => fail(buy(st, FEED.id, 10)) },
+      );
+      const up = nextPenUpgrade(st);
+      items.push(
+        up
+          ? { label: `Upgrade kandang (${cap}→${up.capacity})`, right: `${up.price}G`, enabled: st.gold >= up.price, onSelect: () => fail(upgradePen(st)) }
+          : { label: 'Kandang sudah maksimal', enabled: false, onSelect: () => {} },
+      );
+    } else if (this.tab === 'buy') {
       const stock = shopStock(st);
       items = stock.map((d) => ({
         label: d.name,
@@ -98,12 +134,27 @@ export class ShopPanel implements Modal {
       });
       if (!items.length) items = [{ label: 'Tidak ada yang bisa dijual.', enabled: false, onSelect: () => {} }];
     }
-    this.menu.setItems(items.slice(0, 7));
+    // maksimal 6 baris per halaman supaya muat di layar HP; sisanya lewat baris "halaman berikut"
+    const per = 6;
+    const pages = Math.max(1, Math.ceil(items.length / per));
+    this.page = Math.min(this.page, pages - 1);
+    let shown = items.slice(this.page * per, this.page * per + per);
+    if (pages > 1)
+      shown = shown.concat({
+        label: `Halaman ${this.page + 1}/${pages} ›`,
+        onSelect: () => {
+          this.page = (this.page + 1) % pages;
+          this.menu.index = 0;
+          this.rebuild();
+        },
+      });
+    this.menu.setItems(shown);
   }
 
   update(): void {
-    if (ctx.input.consume('left')) this.setTab('buy');
-    if (ctx.input.consume('right')) this.setTab('sell');
+    const i = TABS.indexOf(this.tab);
+    if (ctx.input.consume('left')) this.setTab(TABS[(i + TABS.length - 1) % TABS.length]);
+    if (ctx.input.consume('right')) this.setTab(TABS[(i + 1) % TABS.length]);
     this.menu.update();
   }
 
