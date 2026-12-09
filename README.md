@@ -46,6 +46,8 @@ Upload hasil build ke itch.io sebagai draft (lihat bawah), lalu buka link-nya di
 | Ganti item | angka 1–9, scroll mouse, Q / R | tap slot di hotbar |
 | Tas | I, Tab, B | tombol **TAS** |
 | Menu jeda | Esc, P | tombol ≡ kanan atas |
+| Chat (online) | T | tombol **Chat** kanan atas |
+| Tampilkan FPS | F3 | menu jeda → Tampilkan FPS |
 
 Semua input diterjemahkan ke *named actions* (`up`, `down`, `left`, `right`, `action`, `bag`, `menu`, `slot1`–`slot9`, `next`, `prev`) di `src/systems/InputSystem.ts`. Keyboard, mouse dan touch memakai logika game yang sama.
 
@@ -61,11 +63,23 @@ Semua input diterjemahkan ke *named actions* (`up`, `down`, `left`, `right`, `ac
 
 Jam 02:00 pemain pingsan dan bangun dengan energi setengah.
 
+### Beternak
+
+Di kios, tab **Ternak**: beli ayam, domba, sapi, pakan, dan upgrade kandang (4 → 8 → 12 hewan).
+Isi palung di kandang dengan pakan setiap hari dan elus hewan supaya senang. Hewan yang senang menghasilkan
+telur, wol, atau susu lebih sering, bahkan dobel. Data hewan ada di `src/data/animals.json`.
+
+## Mode online
+
+Menu utama: **Single-player** (offline, slot save seperti biasa), **Server publik** (daftar room terbuka),
+atau **Server privat** (room dengan kode, password opsional). Lahan dan kandang dipakai bersama; uang, tas,
+dan energi milik masing-masing. Panduan deploy server dan cara tes 2 pemain ada di [docs/ONLINE.md](docs/ONLINE.md).
+
 ## Struktur kode
 
 ```
 src/
-  main.ts              konfigurasi Phaser (pixelArt, Scale.RESIZE, arcade physics)
+  main.ts              konfigurasi Phaser (pixelArt, canvas seukuran pixel layar, arcade physics)
   config.ts            konstanta (ukuran tile, indeks tile, versi save)
   core/
     state.ts           bentuk data GameState (yang disimpan)
@@ -76,6 +90,7 @@ src/
     items.json         alat
     balance.json       angka keseimbangan (jam, energi, uang awal, isi tas awal, ...)
     npc.json           pohon dialog NPC
+    animals.json       hewan ternak, pakan, level kandang, aturan rasa senang
     map.json           peta (string per baris) + posisi objek
     index.ts           loader + tipe + database item (benih/hasil panen dibuat dari crops.json)
   systems/             logika murni, tanpa grafis
@@ -85,17 +100,21 @@ src/
     InventorySystem.ts hotbar + tas
     EconomySystem.ts   kios & kotak penjualan
     DaySystem.ts       akhir hari (tidur/pingsan)
+    ActionSystem.ts    aturan aksi pemain (dipakai offline & oleh server)
+    AnimalSystem.ts    ternak: beli, pakan, senang, produk, upgrade kandang
     DialogSystem.ts    menjalankan dialog dari JSON
     SaveSystem.ts      localStorage, slot, versi & migrasi
     AudioSystem.ts     efek suara sintetis
   scenes/
     BootScene.ts       generate tekstur, pasang input
-    MenuScene.ts       pilih/hapus slot save
+    MenuScene.ts       menu utama: single-player (slot save), server publik, server privat
     FarmScene.ts       dunia, pemain, NPC, tanaman, interaksi
     UIScene.ts         HUD, hotbar, kontrol sentuh, modal
-  entities/            Player, Npc
+  net/                 mode online: NetSession (koneksi Colyseus), config (alamat server, id pemain)
+  entities/            Player, Npc, Animal, RemotePlayer
   ui/                  komponen UI (hotbar, joystick, dialog, toko, tas, menu)
   art/                 generator pixel art + palet (style guide)
+server/                server online Colyseus (lihat docs/ONLINE.md)
 ```
 
 ### Menambah tanaman baru

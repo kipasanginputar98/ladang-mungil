@@ -16,8 +16,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   lockUntil = 0;
   private shadow: Phaser.GameObjects.Image;
 
-  constructor(scene: Phaser.Scene, tx: number, ty: number) {
-    super(scene, tx * TILE + TILE / 2, ty * TILE + TILE - 1, 'atlas', 'player_down_0');
+  /** prefix = awalan frame (skin), default 'player'. */
+  constructor(scene: Phaser.Scene, tx: number, ty: number, readonly prefix = 'player') {
+    super(scene, tx * TILE + TILE / 2, ty * TILE + TILE - 1, 'atlas', `${prefix}_down_0`);
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.setOrigin(0.5, 1);
@@ -47,7 +48,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   face(f: Facing): void {
     this.facing = f;
-    this.setFrame(`player_${f}_0`);
+    this.setFrame(`${this.prefix}_${f}_0`);
   }
 
   faceToward(tx: number, ty: number): void {
@@ -67,12 +68,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (moving) {
       // arah hadap tetap 4 arah, mengikuti sumbu dominan
       this.facing = Math.abs(dir.x) >= Math.abs(dir.y) ? (dir.x > 0 ? 'right' : 'left') : dir.y > 0 ? 'down' : 'up';
-      this.anims.play(`player_walk_${this.facing}`, true);
+      this.anims.play(`${this.prefix}_walk_${this.facing}`, true);
       // kecepatan animasi kaki mengikuti kecepatan jalan (joystick analog)
       this.anims.timeScale = Math.max(0.45, Math.min(1, mag));
     } else if (this.anims.isPlaying) {
       this.anims.stop();
-      this.setFrame(`player_${this.facing}_0`);
+      this.setFrame(`${this.prefix}_${this.facing}_0`);
     }
     return moving;
   }

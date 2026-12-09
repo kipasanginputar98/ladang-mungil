@@ -42,4 +42,17 @@ export const EV = {
   QUIT_TO_MENU: 'quit-to-menu',
   OPEN_PAUSE: 'open-pause',
   ANIMALS_CHANGED: 'animals-changed',
+  // ---- mode online (dikirim oleh net/NetSession) ----
+  NET_PLAYER_JOIN: 'net-player-join', // (RemoteInfo)
+  NET_PLAYER_LEAVE: 'net-player-leave', // (sid)
+  NET_SNAP: 'net-snap', // (list [sid,x,y,facing,asleep][])
+  NET_FX: 'net-fx', // (sid, tx, ty, outcome) aksi pemain lain
+  NET_PLOTS: 'net-plots', // (keys: string[]) petak berubah
+  NET_CORRECT: 'net-correct', // (x, y) server menolak posisi
+  NET_WELCOME: 'net-welcome', // keadaan penuh diterima (awal / setelah reconnect)
+  NET_NEWDAY: 'net-newday', // (pos, summary)
+  NET_SLEEPERS: 'net-sleepers', // (asleep, total)
+  NET_CHAT: 'net-chat', // ({name?, text, sys?})
+  NET_STATUS: 'net-status', // ('drop' | 'ok' | 'lost', pesan?)
+  NET_FAIL: 'net-fail', // (outcome) server menolak aksi yang sudah diprediksi berhasil
 } as const;

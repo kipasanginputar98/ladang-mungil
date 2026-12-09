@@ -1,0 +1,33 @@
+# Konfigurasi Fly.io untuk server online. Ganti "app" dengan nama unik milikmu.
+app = "ladang-mungil-server"
+primary_region = "sin"
+
+[build]
+  dockerfile = "server/Dockerfile"
+
+[env]
+  DATA_DIR = "/data"
+  # alamat GitHub Pages yang boleh memanggil server (pisahkan dengan koma)
+  ALLOWED_ORIGINS = "https://kipasanginputar98.github.io"
+
+[mounts]
+  source = "ladang_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 2567
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

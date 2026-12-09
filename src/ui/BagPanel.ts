@@ -70,7 +70,10 @@ export class BagPanel implements Modal {
       if (st.inventory[this.cursor]) this.picked = this.cursor;
       if (this.cursor < HOTBAR) select(st, this.cursor);
     } else {
-      if (this.picked !== this.cursor) swap(st, this.picked, this.cursor);
+      if (this.picked !== this.cursor) {
+        swap(st, this.picked, this.cursor);
+        ctx.net?.send('inv', { op: 'swap', a: this.picked, b: this.cursor });
+      }
       this.picked = -1;
     }
     this.refresh();

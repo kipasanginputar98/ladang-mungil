@@ -25,12 +25,14 @@ export class PauseMenu implements Modal {
     this.container.add(text(scene, x + w / 2, y + 7 * s, 'Jeda', s, { color: '#f7c948' }).setOrigin(0.5, 0));
     const items = (): ListItem[] => [
       { label: 'Lanjut main', onSelect: () => this.onClose() },
-      {
-        label: 'Simpan sekarang',
-        onSelect: () => {
-          bus.emit(EV.TOAST, saveGame(ctx.slot, ctx.state) ? 'Tersimpan.' : 'Gagal menyimpan.');
-        },
-      },
+      ctx.net
+        ? { label: `Room: ${ctx.net.code}`, right: ctx.net.isPrivate ? 'privat' : 'publik', onSelect: () => bus.emit(EV.TOAST, `Bagikan kode ${ctx.net?.code} ke teman supaya bisa bergabung.`) }
+        : {
+            label: 'Simpan sekarang',
+            onSelect: () => {
+              bus.emit(EV.TOAST, saveGame(ctx.slot, ctx.state) ? 'Tersimpan.' : 'Gagal menyimpan.');
+            },
+          },
       {
         label: `Suara: ${ctx.audio.muted ? 'Mati' : 'Nyala'}`,
         onSelect: () => {
@@ -45,7 +47,7 @@ export class PauseMenu implements Modal {
           this.menu.setItems(items());
         },
       },
-      { label: 'Simpan & ke menu', onSelect: () => bus.emit(EV.QUIT_TO_MENU) },
+      { label: ctx.net ? 'Keluar dari room' : 'Simpan & ke menu', onSelect: () => bus.emit(EV.QUIT_TO_MENU) },
     ];
     this.menu = new ListMenu(scene, x + 4 * s, y + 20 * s, w - 8 * s, items(), s, () => this.onClose());
     this.menu.container.setDepth(101);

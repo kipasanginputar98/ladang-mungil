@@ -6,8 +6,33 @@ import { newGameState, type GameState } from './state';
 
 /** Antarmuka minimal sesi online (implementasi di net/NetSession.ts). */
 export interface NetLike {
-  sendAction(tx: number, ty: number, animalUid: string | null): void;
+  /** predicted = jenis hasil yang sudah ditampilkan client (prediksi), untuk koreksi. */
+  sendAction(tx: number, ty: number, animalUid: string | null, predicted: string): void;
   send(type: string, payload?: unknown): void;
+  leave(): void;
+  readonly sid: string;
+  readonly code: string;
+  readonly roomName: string;
+  readonly isPrivate: boolean;
+  readonly maxClients: number;
+  readonly skin: number;
+  /** Posisi awal / terakhir dari server (pixel dunia). */
+  readonly pos: { x: number; y: number; f: string };
+  /** Pemain lain yang sudah ada saat bergabung. */
+  readonly others: RemoteInfo[];
+  /** Jumlah pemain di room (termasuk diri sendiri). */
+  readonly playerCount: number;
+  /** true saat koneksi putus dan sedang mencoba menyambung lagi. */
+  readonly down: boolean;
+}
+
+export interface RemoteInfo {
+  sid: string;
+  name: string;
+  skin: number;
+  x: number;
+  y: number;
+  f: string;
 }
 
 export type ModalName = 'dialog' | 'shop' | 'bag' | 'pause' | 'sleep' | null;

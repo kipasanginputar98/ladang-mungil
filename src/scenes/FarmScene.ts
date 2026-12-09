@@ -8,6 +8,11 @@ import { MAP, NPC } from '../data';
 import { Player } from '../entities/Player';
 import { Npc } from '../entities/Npc';
 import { Animal } from '../entities/Animal';
+import { RemotePlayer } from '../entities/RemotePlayer';
+import { skinPrefix } from '../art/generate';
+import type { RemoteInfo } from '../core/ctx';
+import type { Facing } from '../core/state';
+import type { DaySummary } from '../systems/DaySystem';
 import { getPlot, isField } from '../systems/FarmSystem';
 import { inRect, resolveAction, isBlocked, type ActionHints, type Outcome } from '../systems/ActionSystem';
 import { select, HOTBAR } from '../systems/InventorySystem';
@@ -28,6 +33,10 @@ export class FarmScene extends Phaser.Scene {
   private target = { x: 0, y: 0 };
   private stepTimer = 0;
   private cleanup: (() => void)[] = [];
+  // ---- online ----
+  private remotes = new Map<string, RemotePlayer>();
+  private sendAcc = 0;
+  private lastSent = { x: 0, y: 0, f: '' };
 
   constructor() {
     super('Farm');
@@ -37,6 +46,12 @@ export class FarmScene extends Phaser.Scene {
     const s = ctx.state;
     this.cropSprites.clear();
     this.cleanup = [];
+    this.remotes.clear();
+    const net = ctx.net;
+    if (net) {
+      // posisi awal dari server (pixel) -> tile untuk pemeriksaan di bawah
+      s.player = { x: Math.floor(net.pos.x / TILE), y: Math.floor((net.pos.y - 3) / TILE), facing: net.pos.f as Facing };
+    }
 
     // ---- tilemap ----
     const data = MAP.ground.map((row) => row.split('').map((ch) => CHAR_TO_TILE[ch] ?? T.GRASS));
@@ -107,7 +122,8 @@ export class FarmScene extends Phaser.Scene {
       const door = MAP.objects.house.door;
       s.player = { x: door.x, y: door.y + 1, facing: 'down' };
     }
-    this.player = new Player(this, s.player.x, s.player.y);
+    this.player = new Player(this, s.player.x, s.player.y, net ? skinPrefix(net.skin) : 'player');
+    if (net && this.walkable(s.player.x, s.player.y)) this.player.setPosition(net.pos.x, net.pos.y);
     this.player.face(s.player.facing);
     this.npc = new Npc(this, MAP.objects.npc.spawn, MAP.objects.npc.route);
     this.physics.add.collider(this.player, this.layer);
@@ -142,9 +158,44 @@ export class FarmScene extends Phaser.Scene {
     on(EV.QUIT_TO_MENU, () => this.quitToMenu());
     on(EV.MODAL_CLOSED, () => (this.npc.talking = false));
     on(EV.ANIMALS_CHANGED, () => this.syncAnimals());
+    if (net) {
+      net.others.forEach((o) => this.addRemote(o));
+      on(EV.NET_PLAYER_JOIN, (o: RemoteInfo) => this.addRemote(o));
+      on(EV.NET_PLAYER_LEAVE, (sid: string) => {
+        this.remotes.get(sid)?.destroy();
+        this.remotes.delete(sid);
+      });
+      on(EV.NET_SNAP, (list: [string, number, number, string, number][]) => {
+        for (const [sid, x, y, f, asleep] of list) {
+          if (sid === ctx.net?.sid) continue;
+          this.remotes.get(sid)?.push(x, y, f, !!asleep);
+        }
+      });
+      on(EV.NET_FX, (sid: string, tx: number, ty: number, o: Outcome) => {
+        const mine = sid === ctx.net?.sid;
+        // aksi pemain lain hanya ditampilkan kalau terlihat di layar
+        if (mine || this.cameras.main.worldView.contains(tx * TILE + 8, ty * TILE + 8)) this.applyOutcome(o, tx, ty, mine);
+      });
+      on(EV.NET_FAIL, (o: Outcome) => {
+        if (o.t === 'fail' || o.t === 'toast') this.fail(o.msg);
+      });
+      on(EV.NET_PLOTS, (keys: string[]) => {
+        for (const k of keys) {
+          const [x, y] = k.split(',').map(Number);
+          if (isField(x, y)) this.refreshTile(x, y);
+        }
+      });
+      on(EV.NET_CORRECT, (x: number, y: number) => {
+        this.player.setPosition(x, y);
+        (this.player.body as Phaser.Physics.Arcade.Body).reset(x, y);
+        this.lastSent = { x, y, f: this.player.facing };
+      });
+      on(EV.NET_WELCOME, (pos: { x: number; y: number; f: string }) => this.onWelcome(pos));
+      on(EV.NET_NEWDAY, (pos: { x: number; y: number; f: string }, sum: DaySummary) => this.onNetNewDay(pos, sum));
+    }
 
     const onHide = () => {
-      if (document.visibilityState === 'hidden') this.save();
+      if (document.visibilityState === 'hidden' && !ctx.net) this.save();
     };
     document.addEventListener('visibilitychange', onHide);
     this.cleanup.push(() => document.removeEventListener('visibilitychange', onHide));
@@ -351,12 +402,12 @@ export class FarmScene extends Phaser.Scene {
     if (hints.npcNear) return this.applyOutcome({ t: 'npc' }, tx, ty);
     if (inRect(house, tx, ty)) return this.applyOutcome({ t: 'sleep' }, tx, ty);
     if (inRect(shop, tx, ty)) return this.applyOutcome({ t: 'shop' }, tx, ty);
-    if (ctx.net) {
-      // online: server yang memutuskan, hasilnya kembali lewat applyOutcome
-      ctx.net.sendAction(tx, ty, hints.animalUid ?? null);
-      return;
-    }
+    // online: hasil langsung diprediksi & ditampilkan, server memeriksa dan mengoreksi bila perlu
     const o = resolveAction(ctx.state, tx, ty, hints);
+    if (ctx.net) {
+      if (ctx.net.down) return this.fail('Koneksi terputus...');
+      ctx.net.sendAction(tx, ty, hints.animalUid ?? null, o.t);
+    }
     this.applyOutcome(o, tx, ty);
   }
 
@@ -483,8 +534,85 @@ export class FarmScene extends Phaser.Scene {
     }
   }
 
+  // ---------- online ----------
+  private addRemote(o: RemoteInfo): void {
+    if (o.sid === ctx.net?.sid) return;
+    this.remotes.get(o.sid)?.destroy();
+    this.remotes.set(o.sid, new RemotePlayer(this, o.sid, o.name, o.skin, o.x, o.y, o.f));
+  }
+
+  /** Kirim posisi sendiri ke server ~12x per detik (hanya kalau berubah). */
+  private sendMove(delta: number): void {
+    const net = ctx.net;
+    if (!net || net.down) return;
+    this.sendAcc += delta;
+    if (this.sendAcc < 80) return;
+    this.sendAcc = 0;
+    const x = Math.round(this.player.x * 10) / 10;
+    const y = Math.round(this.player.y * 10) / 10;
+    const f = this.player.facing;
+    if (x === this.lastSent.x && y === this.lastSent.y && f === this.lastSent.f) return;
+    this.lastSent = { x, y, f };
+    net.send('move', { x, y, f });
+  }
+
+  private redrawWorld(): void {
+    for (let y = 0; y < MAP.height; y++) for (let x = 0; x < MAP.width; x++) if (isField(x, y)) this.refreshTile(x, y);
+    this.syncAnimals();
+  }
+
+  /** Keadaan penuh dari server (setelah sambung ulang). */
+  private onWelcome(pos: { x: number; y: number; f: string }): void {
+    this.redrawWorld();
+    this.player.setPosition(pos.x, pos.y);
+    (this.player.body as Phaser.Physics.Arcade.Body).reset(pos.x, pos.y);
+    this.lastSent = { x: pos.x, y: pos.y, f: pos.f };
+    const keep = new Set(ctx.net?.others.map((o) => o.sid));
+    for (const [sid, r] of this.remotes)
+      if (!keep.has(sid)) {
+        r.destroy();
+        this.remotes.delete(sid);
+      }
+    ctx.net?.others.forEach((o) => !this.remotes.has(o.sid) && this.addRemote(o));
+    bus.emit(EV.STATE_CHANGED);
+    bus.emit(EV.INVENTORY_CHANGED);
+  }
+
+  /** Hari berganti di server (semua tidur atau jam 02:00). */
+  private onNetNewDay(pos: { x: number; y: number; f: string }, sum: DaySummary): void {
+    ctx.busy = true;
+    ctx.input.releaseAll();
+    this.player.move({ x: 0, y: 0 }, this.time.now);
+    ctx.audio.play('sleep');
+    if (sum.fainted) this.toast('Kamu pingsan karena kelelahan...');
+    const cam = this.cameras.main;
+    cam.fadeOut(700, 10, 8, 24);
+    cam.once('camerafadeoutcomplete', () => {
+      this.redrawWorld();
+      this.player.setPosition(pos.x, pos.y);
+      (this.player.body as Phaser.Physics.Arcade.Body).reset(pos.x, pos.y);
+      this.player.face('down');
+      this.lastSent = { x: pos.x, y: pos.y, f: 'down' };
+      this.followCamera(0, true);
+      bus.emit(EV.NEW_DAY, sum);
+      bus.emit(EV.STATE_CHANGED);
+      bus.emit(EV.INVENTORY_CHANGED);
+      this.time.delayedCall(500, () => {
+        cam.fadeIn(700);
+        ctx.busy = false;
+        this.time.delayedCall(500, () => {
+          for (const k of sum.grown) {
+            const [x, y] = k.split(',').map(Number);
+            this.refreshTile(x, y, true);
+          }
+        });
+      });
+    });
+  }
+
   // ---------- hari ----------
   private save(): void {
+    if (ctx.net) return; // mode online: dunia disimpan di server
     const s = ctx.state;
     const t = this.player.tile;
     s.player = { x: t.x, y: t.y, facing: this.player.facing };
@@ -493,6 +621,13 @@ export class FarmScene extends Phaser.Scene {
 
   private sleep(fainted: boolean): void {
     if (ctx.busy) return;
+    if (ctx.net) {
+      // online: tandai siap tidur; hari berganti saat semua pemain tidur (lihat onNetNewDay)
+      ctx.input.releaseAll();
+      this.player.move({ x: 0, y: 0 }, this.time.now);
+      ctx.net.send('sleep', { on: true });
+      return;
+    }
     ctx.busy = true;
     ctx.input.releaseAll();
     this.player.move({ x: 0, y: 0 }, this.time.now);
@@ -528,6 +663,8 @@ export class FarmScene extends Phaser.Scene {
 
   private quitToMenu(): void {
     this.save();
+    ctx.net?.leave();
+    ctx.net = null;
     ctx.modal = null;
     this.scene.stop('UI');
     this.scene.start('Menu');
@@ -537,13 +674,17 @@ export class FarmScene extends Phaser.Scene {
   update(time: number, delta: number): void {
     const s = ctx.state;
     const inp = ctx.input;
-    const frozen = !!ctx.modal || ctx.busy;
+    const frozen = !!ctx.modal || ctx.busy || !!ctx.net?.down;
     this.npc.tick(time, this.player.feet, frozen);
     if (!ctx.busy) for (const a of this.animals) a.tick(time, delta);
 
     if (frozen) {
       this.player.move({ x: 0, y: 0 }, time);
       this.cursor.setVisible(false);
+      if (ctx.net && !ctx.busy) {
+        ctx.time.update(s, delta); // jam dunia tetap jalan walau jendela terbuka
+        this.sendMove(delta);
+      }
       return;
     }
 
@@ -584,7 +725,9 @@ export class FarmScene extends Phaser.Scene {
 
     if (inp.consume('action')) this.doAction(f.x, f.y);
 
-    // waktu
-    if (ctx.time.update(s, delta)) this.sleep(true);
+    // waktu (online: server yang memutuskan pingsan / ganti hari)
+    const late = ctx.time.update(s, delta);
+    if (ctx.net) this.sendMove(delta);
+    else if (late) this.sleep(true);
   }
 }

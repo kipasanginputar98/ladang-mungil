@@ -1,0 +1,16 @@
+# Blueprint Render.com: server online di paket gratis.
+# Catatan: paket gratis tidak punya disk tetap, jadi dunia tersimpan hilang saat server restart/tidur.
+services:
+  - type: web
+    name: ladang-mungil-server
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://kipasanginputar98.github.io
+      - key: DATA_DIR
+        value: /tmp/ladang-data

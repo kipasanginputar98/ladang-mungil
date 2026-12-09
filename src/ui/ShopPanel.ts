@@ -67,6 +67,11 @@ export class ShopPanel implements Modal {
     this.goldText.setText(`${st.gold}G`);
     TABS.forEach((t, i) => this.tabs[i].setColor(this.tab === t ? 0x4f8fd6 : 0x3a2e52));
     let items: ListItem[];
+    // online: perubahan lokal hanya prediksi; server memeriksa lalu mengirim uang/tas yang sah
+    const net = (err: string | null, msg: Record<string, unknown>) => {
+      if (!err) ctx.net?.send('shop', msg);
+      return err;
+    };
     const fail = (err: string | null) => {
       if (err) {
         ctx.audio.play('error');
@@ -83,19 +88,19 @@ export class ShopPanel implements Modal {
         icon: `animal_${a.id}_0`,
         enabled: !full && st.gold >= a.price,
         onSelect: () => {
-          const err = buyAnimal(st, a.id);
+          const err = net(buyAnimal(st, a.id), { op: 'buyAnimal', id: a.id });
           fail(err);
           if (!err) bus.emit(EV.TOAST, `${a.name} sudah ada di kandang. Jangan lupa isi palung!`);
         },
       }));
       items.push(
-        { label: 'Pakan x1', right: `${FEED.price}G`, icon: 'icon_pakan', enabled: st.gold >= FEED.price, onSelect: () => fail(buy(st, FEED.id, 1)) },
-        { label: 'Pakan x10', right: `${FEED.price * 10}G`, icon: 'icon_pakan', enabled: st.gold >= FEED.price * 10, onSelect: () => fail(buy(st, FEED.id, 10)) },
+        { label: 'Pakan x1', right: `${FEED.price}G`, icon: 'icon_pakan', enabled: st.gold >= FEED.price, onSelect: () => fail(net(buy(st, FEED.id, 1), { op: 'buy', id: FEED.id, qty: 1 })) },
+        { label: 'Pakan x10', right: `${FEED.price * 10}G`, icon: 'icon_pakan', enabled: st.gold >= FEED.price * 10, onSelect: () => fail(net(buy(st, FEED.id, 10), { op: 'buy', id: FEED.id, qty: 10 })) },
       );
       const up = nextPenUpgrade(st);
       items.push(
         up
-          ? { label: `Upgrade kandang (${cap}→${up.capacity})`, right: `${up.price}G`, enabled: st.gold >= up.price, onSelect: () => fail(upgradePen(st)) }
+          ? { label: `Upgrade kandang (${cap}→${up.capacity})`, right: `${up.price}G`, enabled: st.gold >= up.price, onSelect: () => fail(net(upgradePen(st), { op: 'upgrade' })) }
           : { label: 'Kandang sudah maksimal', enabled: false, onSelect: () => {} },
       );
     } else if (this.tab === 'buy') {
@@ -106,7 +111,7 @@ export class ShopPanel implements Modal {
         icon: itemIcon(d.id),
         enabled: st.gold >= d.buyPrice,
         onSelect: () => {
-          const err = buy(st, d.id, 1);
+          const err = net(buy(st, d.id, 1), { op: 'buy', id: d.id, qty: 1 });
           if (err) {
             ctx.audio.play('error');
             bus.emit(EV.TOAST, err);
@@ -127,6 +132,7 @@ export class ShopPanel implements Modal {
           icon: itemIcon(d.id),
           onSelect: () => {
             const g = sellAt(st, i, 1);
+            if (g > 0) ctx.net?.send('shop', { op: 'sell', index: i });
             if (g > 0) ctx.audio.play('coin');
             this.rebuild();
           },

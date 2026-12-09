@@ -1,4 +1,4 @@
-// Menu utama: pilih slot save (lanjut / baru / hapus).
+// Menu utama: single-player (slot save: lanjut / baru / hapus), server publik, atau server privat.
 import Phaser from 'phaser';
 import { GAME_TITLE, SAVE_SLOTS, TILE } from '../config';
 import { ctx } from '../core/ctx';
@@ -8,16 +8,28 @@ import { deleteGame, lastSlot, listSlots, loadGame, saveGame } from '../systems/
 import { ListMenu, type ListItem } from '../ui/ListMenu';
 import { isTouchDevice, uiScale, worldZoom } from '../ui/layout';
 import { panel, text } from '../ui/widgets';
+import { domForm, domFormOpen } from '../ui/DomForm';
+import { lastRoom, playerName, serverUrl, setPlayerName } from '../net/config';
+import { createRoom, joinRoom, listRooms, netError, type NetSession, type PublicRoom } from '../net/NetSession';
+
+type Page = 'main' | 'single' | 'public' | 'private';
 
 export class MenuScene extends Phaser.Scene {
   private menu?: ListMenu;
   private confirmDelete = -1;
+  private page: Page = 'main';
+  private rooms: PublicRoom[] = [];
+  private status = '';
+  private joining = false;
 
   constructor() {
     super('Menu');
   }
 
   create(): void {
+    this.page = 'main';
+    this.status = '';
+    this.joining = false;
     this.build();
     this.scale.on('resize', this.build, this);
     this.events.once('shutdown', () => this.scale.off('resize', this.build, this));
@@ -45,6 +57,169 @@ export class MenuScene extends Phaser.Scene {
     this.tweens.add({ targets: title, y: title.y - s * 2, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     text(this, w / 2, h * 0.16 + 20 * s, 'Game bertani kecil', s, { color: '#cfe8c0' }).setOrigin(0.5);
 
+    const items = this.page === 'single' ? this.slotItems() : this.onlineItems();
+
+    const pw = Math.min(w - 16, 170 * s);
+    const ph = items.length * 14 * s + 10 * s;
+    const px = (w - pw) / 2;
+    const py = Math.max(h * 0.3, h / 2 - ph / 2);
+    panel(this, px, py, pw, ph, s);
+    if (this.status) text(this, w / 2, py - 3 * s, this.status, s, { size: 0.8, color: '#ffd28a', wrap: w - 24, align: 'center' }).setOrigin(0.5, 1);
+    this.menu = new ListMenu(this, px + 4 * s, py + 5 * s, pw - 8 * s, items, s, this.page === 'main' ? undefined : () => this.go('main'));
+    this.menu.index = this.page === 'single' ? Math.min(lastSlot(), items.length - 1) : 0;
+    this.menu.setItems(items);
+
+    const hint = isTouchDevice()
+      ? 'Joystick kiri untuk jalan, tombol A untuk aksi'
+      : 'WASD/panah: jalan  Spasi/klik: aksi  1-9: item  I: tas  T: chat  Esc: menu';
+    text(this, w / 2, h - 10 * s, hint, s, { size: 0.8, color: '#cfe8c0', wrap: w - 20, align: 'center' }).setOrigin(0.5, 1);
+  }
+
+  private go(page: Page, status = ''): void {
+    this.page = page;
+    this.status = status;
+    this.confirmDelete = -1;
+    this.build();
+  }
+
+  // ---------- online ----------
+  private onlineItems(): ListItem[] {
+    const back: ListItem = { label: '‹ Kembali', onSelect: () => this.go('main') };
+    if (this.page === 'main') {
+      const items: ListItem[] = [
+        { label: 'Single-player', right: 'offline', onSelect: () => this.go('single') },
+        { label: 'Server publik', onSelect: () => this.openPublic() },
+        { label: 'Server privat', onSelect: () => this.go('private') },
+        { label: `Nama: ${playerName() || '(belum diisi)'}`, onSelect: () => void this.askName() },
+      ];
+      const last = lastRoom();
+      if (last) items.splice(1, 0, { label: `Sambung lagi: ${last.name}`, right: last.code, onSelect: () => void this.join(last.code, last.password) });
+      return items;
+    }
+    if (this.page === 'public') {
+      const items: ListItem[] = this.rooms.slice(0, 6).map((r) => ({
+        label: r.name,
+        right: `${r.clients}/${r.maxClients}`,
+        enabled: r.clients < r.maxClients,
+        onSelect: () => void this.join(r.roomId, ''),
+      }));
+      items.push(
+        { label: '+ Buat room publik', onSelect: () => void this.createOnline(false) },
+        { label: 'Muat ulang daftar', onSelect: () => this.openPublic() },
+        back,
+      );
+      return items;
+    }
+    return [
+      { label: '+ Buat room privat', onSelect: () => void this.createOnline(true) },
+      { label: 'Gabung pakai kode', onSelect: () => void this.joinByCode() },
+      back,
+    ];
+  }
+
+  private requireServer(): boolean {
+    if (serverUrl()) return true;
+    this.go('main', 'Server online belum diatur untuk versi web ini.');
+    return false;
+  }
+
+  private async askName(): Promise<boolean> {
+    const r = await domForm('Nama pemain', [{ key: 'name', label: 'Nama (maks. 16 huruf)', value: playerName(), maxLength: 16 }], 'Simpan', (v) =>
+      v.name.length < 2 ? 'Nama minimal 2 huruf.' : null,
+    );
+    if (r) setPlayerName(r.name);
+    this.build();
+    return !!r;
+  }
+
+  private async ensureName(): Promise<boolean> {
+    return playerName() ? true : this.askName();
+  }
+
+  private openPublic(): void {
+    if (!this.requireServer()) return;
+    this.rooms = [];
+    this.go('public', 'Memuat daftar room...');
+    listRooms()
+      .then((r) => {
+        this.rooms = r;
+        if (this.page === 'public') this.go('public', r.length ? `${r.length} room terbuka` : 'Belum ada room publik. Buat yang pertama!');
+      })
+      .catch((e) => this.page === 'public' && this.go('public', netError(e)));
+  }
+
+  private async createOnline(isPrivate: boolean): Promise<void> {
+    if (!this.requireServer() || !(await this.ensureName())) return;
+    const fields = [
+      { key: 'roomName', label: 'Nama room', value: `Ladang ${playerName()}`, maxLength: 24 },
+      ...(isPrivate ? [{ key: 'password', label: 'Password (boleh kosong)', type: 'password' as const, maxLength: 32 }] : []),
+      { key: 'maxPlayers', label: 'Maks. pemain (2-8)', type: 'number' as const, value: '4', min: 2, max: 8 },
+    ];
+    await domForm(isPrivate ? 'Buat room privat' : 'Buat room publik', fields, 'Buat', async (v) => {
+      const max = Number(v.maxPlayers);
+      if (!Number.isInteger(max) || max < 2 || max > 8) return 'Maks. pemain harus 2 sampai 8.';
+      return this.connect(() => createRoom({ roomName: v.roomName, isPrivate, password: v.password ?? '', maxPlayers: max }));
+    });
+  }
+
+  private async joinByCode(): Promise<void> {
+    if (!this.requireServer() || !(await this.ensureName())) return;
+    await domForm(
+      'Gabung room',
+      [
+        { key: 'code', label: 'Kode room (6 huruf)', maxLength: 6, upper: true, placeholder: 'ABC123' },
+        { key: 'password', label: 'Password (kalau ada)', type: 'password', maxLength: 32 },
+      ],
+      'Gabung',
+      async (v) => {
+        const code = v.code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (code.length !== 6) return 'Kode room harus 6 huruf/angka.';
+        return this.connect(() => joinRoom(code, v.password));
+      },
+    );
+  }
+
+  private async join(code: string, password: string): Promise<void> {
+    if (!this.requireServer() || !(await this.ensureName()) || this.joining) return;
+    this.status = 'Menghubungkan...';
+    this.build();
+    const err = await this.connect(() => joinRoom(code, password));
+    if (!err) return;
+    if (/password/i.test(err)) {
+      // room ber-password: minta password lalu coba lagi
+      await domForm('Room ini memakai password', [{ key: 'password', label: 'Password', type: 'password', maxLength: 32 }], 'Gabung', (v) =>
+        this.connect(() => joinRoom(code, v.password)),
+      );
+      return;
+    }
+    this.status = err;
+    if (this.scene.isActive()) this.build();
+  }
+
+  /** Sambungkan; null = berhasil (scene pindah ke Farm), string = pesan error. */
+  private async connect(fn: () => Promise<NetSession>): Promise<string | null> {
+    if (this.joining) return 'Sedang menghubungkan...';
+    this.joining = true;
+    // state baru: diisi data dunia dari server saat 'welcome'
+    ctx.state = newGameState();
+    try {
+      const n = await fn();
+      ctx.net = n;
+      ctx.slot = -1;
+      ctx.modal = null;
+      ctx.time.reset();
+      this.cameras.main.fadeOut(250, 0, 0, 0);
+      this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Farm'));
+      return null;
+    } catch (e) {
+      return netError(e);
+    } finally {
+      this.joining = false;
+    }
+  }
+
+  // ---------- single-player ----------
+  private slotItems(): ListItem[] {
     const slots = listSlots();
     const items: ListItem[] = [];
     for (let i = 0; i < SAVE_SLOTS; i++) {
@@ -75,23 +250,13 @@ export class MenuScene extends Phaser.Scene {
         },
       });
     }
-
-    const pw = Math.min(w - 16, 170 * s);
-    const ph = items.length * 14 * s + 10 * s;
-    const px = (w - pw) / 2;
-    const py = Math.max(h * 0.3, h / 2 - ph / 2);
-    panel(this, px, py, pw, ph, s);
-    this.menu = new ListMenu(this, px + 4 * s, py + 5 * s, pw - 8 * s, items, s);
-    this.menu.index = Math.min(lastSlot(), items.length - 1);
-    this.menu.setItems(items);
-
-    const hint = isTouchDevice()
-      ? 'Joystick kiri untuk jalan, tombol A untuk aksi'
-      : 'WASD/panah: jalan  Spasi/klik: aksi  1-9: item  I: tas  Esc: menu';
-    text(this, w / 2, h - 10 * s, hint, s, { size: 0.8, color: '#cfe8c0', wrap: w - 20, align: 'center' }).setOrigin(0.5, 1);
+    items.push({ label: '‹ Kembali', onSelect: () => this.go('main') });
+    return items;
   }
 
   private startGame(slot: number, fresh: boolean): void {
+    ctx.net?.leave();
+    ctx.net = null;
     ctx.slot = slot;
     if (fresh) {
       ctx.state = newGameState();
@@ -109,6 +274,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   update(): void {
+    if (domFormOpen()) return;
     this.menu?.update();
   }
 }

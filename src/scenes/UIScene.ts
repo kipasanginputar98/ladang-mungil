@@ -16,6 +16,7 @@ import { PauseMenu } from '../ui/PauseMenu';
 import type { Area, Modal } from '../ui/Modal';
 import { isTouchDevice, safeArea, uiScale } from '../ui/layout';
 import { button, text } from '../ui/widgets';
+import { chatInput, domFormOpen } from '../ui/DomForm';
 
 export class UIScene extends Phaser.Scene {
   private s = 2;
@@ -29,6 +30,12 @@ export class UIScene extends Phaser.Scene {
   private area!: Area;
   private cleanup: (() => void)[] = [];
   private fixed: Phaser.GameObjects.GameObject[] = [];
+  // ---- online ----
+  private roomInfo?: Phaser.GameObjects.Text;
+  private chatLines: { t: Phaser.GameObjects.Text; until: number }[] = [];
+  private chatY = 0;
+  private netBanner?: Phaser.GameObjects.Text;
+  private sleepBox: DialogBox | null = null;
 
   constructor() {
     super('UI');
@@ -58,6 +65,20 @@ export class UIScene extends Phaser.Scene {
     on(EV.OPEN_PAUSE, () => this.open('pause', new PauseMenu(this, this.area, () => this.close())));
     on(EV.OPEN_SLEEP, () => this.openSleep());
     on(EV.NEW_DAY, (sum: DaySummary) => this.onNewDay(sum));
+    if (ctx.net) {
+      on(EV.NET_CHAT, (m: { name?: string; text: string; sys?: boolean }) => this.addChat(m));
+      on(EV.NET_SLEEPERS, (a: number, t: number) => this.sleepBox?.show(this.sleepContent(a, t)));
+      on(EV.NET_NEWDAY, () => this.closeModalSilently());
+      on(EV.NET_STATUS, (st: string, msg?: string) => this.onNetStatus(st, msg));
+      const onKey = (e: KeyboardEvent) => {
+        if ((e.key === 't' || e.key === 'T') && !ctx.modal && !ctx.busy && !domFormOpen()) {
+          e.preventDefault();
+          this.openChat();
+        }
+      };
+      window.addEventListener('keydown', onKey);
+      this.cleanup.push(() => window.removeEventListener('keydown', onKey));
+    }
 
     // klik mouse / tap di dunia (bukan di tombol UI)
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
@@ -106,6 +127,11 @@ export class UIScene extends Phaser.Scene {
     const bs = 16 * s;
     const menuBtn = button(this, R - bs, Tp, bs, bs, '≡', s, () => ctx.input.tap('menu'));
     this.fixed.push(menuBtn.container);
+    if (ctx.net) {
+      const chatW = 26 * s;
+      const chatBtn = button(this, R - bs - (touch ? 0 : bs + 2 * s) - chatW - 2 * s, Tp, chatW, bs, 'Chat', s, () => this.openChat());
+      this.fixed.push(chatBtn.container);
+    }
     if (!touch) {
       const bagBtn = button(this, R - bs * 2 - 2 * s, Tp, bs, bs, 'I', s, () => ctx.input.tap('bag'));
       this.fixed.push(bagBtn.container);
@@ -136,6 +162,84 @@ export class UIScene extends Phaser.Scene {
     }
     this.hotbar = new Hotbar(this, hbX, hbY, s);
     this.toastY = Tp + this.hud.height + 4 * s;
+    if (ctx.net) {
+      this.roomInfo = text(this, L, Tp + this.hud.height + 2 * s, '', s, { size: 0.8, color: '#cfe8ff' });
+      this.fixed.push(this.roomInfo);
+      this.chatY = Tp + this.hud.height + 12 * s;
+      this.chatLines.forEach((c) => c.t.destroy());
+      this.chatLines = [];
+      this.netBanner = text(this, w / 2, h / 2, '', s, { color: '#ffd28a', align: 'center', wrap: w - 40 })
+        .setOrigin(0.5)
+        .setDepth(300)
+        .setVisible(!!ctx.net.down);
+      if (ctx.net.down) this.netBanner.setText('Koneksi terputus, menyambung ulang...');
+      this.fixed.push(this.netBanner);
+    }
+  }
+
+  // ---------- online ----------
+  private openChat(): void {
+    const net = ctx.net;
+    if (!net || ctx.modal) return;
+    ctx.modal = 'pause'; // bekukan pemain selama mengetik
+    chatInput(
+      (t) => net.send('chat', { text: t }),
+      () => {
+        if (ctx.modal === 'pause' && !this.modal) ctx.modal = null;
+      },
+    );
+  }
+
+  private addChat(m: { name?: string; text: string; sys?: boolean }): void {
+    const s = this.s;
+    const str = m.sys ? `* ${m.text}` : `${m.name}: ${m.text}`;
+    const t = text(this, this.area.x, 0, str, s, {
+      size: 0.8,
+      color: m.sys ? '#cfe8c0' : '#ffffff',
+      wrap: Math.min(this.area.w * 0.6, 160 * s),
+    }).setDepth(150);
+    this.chatLines.push({ t, until: this.time.now + 12000 });
+    while (this.chatLines.length > 5) this.chatLines.shift()!.t.destroy();
+    this.layoutChat();
+    if (!m.sys) ctx.audio.play('click');
+  }
+
+  private layoutChat(): void {
+    let y = this.chatY;
+    for (const c of this.chatLines) {
+      c.t.setY(y);
+      y += c.t.height + this.s;
+    }
+  }
+
+  private sleepContent(asleep: number, total: number): DialogContent {
+    return {
+      text: `Menunggu pemain lain tidur... (${asleep}/${total})\nHari berganti saat semua tidur, atau otomatis jam 02:00.`,
+      choices: [
+        {
+          label: 'Bangun lagi',
+          onSelect: () => {
+            ctx.net?.send('sleep', { on: false });
+            this.close();
+          },
+        },
+      ],
+    };
+  }
+
+  private onNetStatus(st: string, msg?: string): void {
+    if (!this.netBanner) return;
+    if (st === 'drop') {
+      ctx.input.releaseAll();
+      this.netBanner.setText('Koneksi terputus, menyambung ulang...').setVisible(true);
+    } else if (st === 'ok') {
+      this.netBanner.setVisible(false);
+      this.toast('Tersambung lagi.');
+    } else if (st === 'lost') {
+      this.closeModalSilently();
+      this.netBanner.setText(`${msg ?? 'Koneksi terputus.'}\nKembali ke menu...`).setVisible(true);
+      this.time.delayedCall(2500, () => bus.emit(EV.QUIT_TO_MENU));
+    }
   }
 
   // ---------- modal ----------
@@ -154,6 +258,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private closeModalSilently(): void {
+    this.sleepBox = null;
     if (this.modal) {
       this.modal.destroy();
       this.modal = null;
@@ -175,6 +280,8 @@ export class UIScene extends Phaser.Scene {
         choices: runner.choices().map((c) => ({
           label: c.text,
           onSelect: () => {
+            // online: server menjalankan dialog yang sama & mengirim efeknya (hadiah, pertemanan)
+            ctx.net?.send('choose', { i: runner.choices().indexOf(c) });
             runner.choose(c);
             const next = toContent();
             if (next) box.show(next);
@@ -183,6 +290,7 @@ export class UIScene extends Phaser.Scene {
         })),
       };
     };
+    ctx.net?.send('talk');
     runner.start();
     const first = toContent();
     if (!first) return;
@@ -202,6 +310,12 @@ export class UIScene extends Phaser.Scene {
             onSelect: () => {
               this.close();
               bus.emit(EV.REQUEST_SLEEP);
+              if (ctx.net) {
+                const total = ctx.net.playerCount;
+                const box = new DialogBox(this, this.area, this.sleepContent(1, total), () => {});
+                this.open('sleep', box);
+                this.sleepBox = box;
+              }
             },
           },
           { label: 'Belum', onSelect: () => this.close() },
@@ -260,9 +374,24 @@ export class UIScene extends Phaser.Scene {
   }
 
   update(): void {
-    const d = daylight(ctx.state.minute + (ctx.modal || ctx.busy ? 0 : ctx.time.fraction));
+    const paused = ctx.busy || (!!ctx.modal && !ctx.net);
+    const d = daylight(ctx.state.minute + (paused ? 0 : ctx.time.fraction));
     this.overlay.setFillStyle(d.color, d.alpha);
     this.hud?.update();
     if (this.modal) this.modal.update();
+    const net = ctx.net;
+    if (net && this.roomInfo) {
+      const info = `${net.isPrivate ? 'Privat' : 'Publik'} ${net.code} · ${net.playerCount}/${net.maxClients} pemain`;
+      if (this.roomInfo.text !== info) this.roomInfo.setText(info);
+      const now = this.time.now;
+      if (this.chatLines.some((c) => c.until < now)) {
+        this.chatLines = this.chatLines.filter((c) => {
+          if (c.until >= now) return true;
+          c.t.destroy();
+          return false;
+        });
+        this.layoutChat();
+      }
+    }
   }
 }

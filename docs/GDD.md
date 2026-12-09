@@ -25,7 +25,9 @@ Cangkul (−2 energi) → tanam benih → siram (−1 energi, air terbatas, isi 
 | Alat | Cangkul, Penyiram (20 air), Keranjang (panen 3×3), Benih |
 | Ekonomi | Uang awal 150G, kios hanya menjual benih musim ini |
 | NPC | Pak Rimba: berjalan berkeliling, dialog bercabang, memberi benih |
-| Save | 3 slot localStorage, berversi dengan migrasi, simpan otomatis |
+| Save | 3 slot localStorage, berversi dengan migrasi (v1→v2), simpan otomatis |
+| Ternak | Ayam (telur, tiap hari), Domba (wol, 3 hari), Sapi (susu, 2 hari); kandang 4/8/12; pakan harian di palung; rasa senang 0–255 menentukan produksi (tidak ada di bawah 60, dobel di atas 200) |
+| Online | Server Colyseus authoritative; room publik (daftar) dan privat (kode + password, 2–8 pemain); lahan & kandang bersama, uang/tas/energi per pemain; ganti hari saat semua tidur atau jam 02:00; chat; reconnect otomatis |
 
 ## Kontrol
 Laptop: WASD/panah, Spasi atau klik untuk aksi, 1–9 ganti item, I tas, Esc menu. HP: joystick mengambang di kiri, tombol AKSI dan TAS di kanan, tap hotbar, tombol menu kanan atas. Semua lewat named actions yang sama.
@@ -34,10 +36,10 @@ Laptop: WASD/panah, Spasi atau klik untuk aksi, 1–9 ganti item, I tas, Esc men
 Pixel art 16×16, palet hangat dan lembut (hijau rumput, cokelat tanah, atap merah bata, UI ungu tua dengan bingkai krem), garis tepi gelap di semua sprite. Semua sprite digenerate dari kode (`src/art`). Suara chiptune sintetis: cangkul, siram, tanam, panen, koin, dialog. Game feel: tanaman "pop" saat tumbuh, partikel tanah/air/panen, ikon terbang ke pemain, teks melayang.
 
 ## Target teknis
-60 fps di HP kelas menengah: satu atlas tekstur, tilemap, physics arcade sederhana, canvas seukuran CSS pixel dengan `image-rendering: pixelated`, zoom kamera kelipatan bulat.
+60 fps di HP kelas menengah: satu atlas tekstur, tilemap, physics arcade dengan delta time, canvas seukuran pixel layar asli (tajam di semua ukuran) dengan zoom kelipatan bulat, kamera halus yang dibulatkan ke grid pixel, kualitas turun otomatis kalau FPS di bawah 50. Joystick analog.
 
 ## Ditunda (setelah MVP)
-Interior rumah, upgrade alat, cuaca/hujan, lebih banyak NPC + hubungan/hadiah, kalender & festival, ternak, memancing, tambang, crafting, musik latar, peta tambahan, achievement, PWA offline.
+Interior rumah, upgrade alat, cuaca/hujan, lebih banyak NPC + hubungan/hadiah, kalender & festival, memancing, tambang, crafting, musik latar, peta tambahan, achievement, PWA offline.
 
 ## Ukuran sukses MVP
 Pemain baru paham loop dalam 2 menit tanpa tutorial panjang, bisa menyelesaikan satu musim penuh, dan game berjalan mulus di laptop dan HP.

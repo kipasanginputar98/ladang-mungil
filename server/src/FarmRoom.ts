@@ -90,6 +90,7 @@ export class FarmRoom extends Room {
     this.setSimulationInterval((dt) => this.tick(dt), 50);
     this.saveTimer = setInterval(() => this.persist(), 60_000);
 
+    this.onMessage('hello', (c) => this.sendWelcome(c));
     this.onMessage('move', (c, m) => this.onMove(c, m));
     this.onMessage('act', (c, m) => this.onAct(c, m));
     this.onMessage('shop', (c, m) => this.onShop(c, m));
@@ -104,7 +105,8 @@ export class FarmRoom extends Room {
   onAuth(_client: Client, options: Record<string, unknown>) {
     const id = sanitizePlayerId(options.playerId);
     if (!id) throw new ServerError(400, 'Identitas pemain tidak valid.');
-    for (const l of this.live.values()) if (l.p.id === id) throw new ServerError(409, 'Kamu sudah terhubung di tab lain.');
+    // sesi lama yang sedang putus (mis. halaman di-reload) boleh digantikan; yang masih aktif tidak
+    for (const l of this.live.values()) if (l.p.id === id && !l.away) throw new ServerError(409, 'Kamu sudah terhubung di tab lain.');
     if (this.world.passwordHash) {
       const pw = typeof options.password === 'string' ? options.password : '';
       if (!checkPassword(pw, this.world.passwordHash)) throw new ServerError(403, 'Password salah.');
@@ -114,6 +116,12 @@ export class FarmRoom extends Room {
 
   onJoin(client: Client, _options: unknown, auth: { id: string; name: string }) {
     const a = (client as unknown as { auth?: { id: string; name: string } }).auth ?? auth;
+    // buang sesi lama pemain yang sama (sedang menunggu reconnect) supaya tidak muncul dobel
+    for (const [sid, l] of this.live) {
+      if (l.p.id !== a.id) continue;
+      this.live.delete(sid);
+      this.broadcast('pleave', { sid });
+    }
     let p = this.world.players[a.id];
     if (!p) {
       p = newPlayer(a.id, a.name, Object.keys(this.world.players).length % 4);
@@ -121,22 +129,31 @@ export class FarmRoom extends Room {
     }
     p.name = a.name;
     this.live.set(client.sessionId, { client, p, lastMoveAt: Date.now(), asleep: false, away: false, dialog: null });
+    // 'welcome' dikirim saat client mengirim 'hello' (setelah handler pesannya siap)
+    this.broadcast('pjoin', { sid: client.sessionId, name: p.name, skin: p.skin, x: p.x, y: p.y, f: p.facing }, { except: client });
+    this.sys(`${p.name} bergabung.`);
+    this.updateMeta();
+    this.dirty = true;
+  }
+
+  private sendWelcome(client: Client) {
+    const l = this.live.get(client.sessionId);
+    if (!l || !this.limiter.allow(client.sessionId, 'dialog')) return;
+    const p = l.p;
     client.send('welcome', {
       you: client.sessionId,
       code: this.world.code,
       roomName: this.world.name,
       isPrivate: this.world.isPrivate,
+      maxClients: this.world.maxClients,
+      skin: p.skin,
       world: publicWorld(this.world),
       me: privateData(p),
       pos: { x: p.x, y: p.y, f: p.facing },
       players: [...this.live.entries()]
         .filter(([sid]) => sid !== client.sessionId)
-        .map(([sid, l]) => ({ sid, name: l.p.name, skin: l.p.skin, x: l.p.x, y: l.p.y, f: l.p.facing })),
+        .map(([sid, o]) => ({ sid, name: o.p.name, skin: o.p.skin, x: o.p.x, y: o.p.y, f: o.p.facing })),
     });
-    this.broadcast('pjoin', { sid: client.sessionId, name: p.name, skin: p.skin, x: p.x, y: p.y, f: p.facing }, { except: client });
-    this.sys(`${p.name} bergabung.`);
-    this.updateMeta();
-    this.dirty = true;
   }
 
   onDrop(client: Client) {
@@ -151,8 +168,8 @@ export class FarmRoom extends Room {
     if (!l) return;
     l.away = false;
     l.client = client;
-    // kirim ulang keadaan terbaru supaya client tidak ketinggalan
-    client.send('resync', { world: publicWorld(this.world), me: privateData(l.p), pos: { x: l.p.x, y: l.p.y, f: l.p.facing } });
+    l.lastMoveAt = Date.now();
+    // client akan mengirim 'hello' lagi dan menerima keadaan terbaru lewat 'welcome'
   }
 
   onLeave(client: Client) {
@@ -305,7 +322,7 @@ export class FarmRoom extends Room {
     const ty = Math.floor(Number(m?.ty));
     if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
     if (!this.near(l.p, tx, ty, 2)) {
-      c.send('outcome', { rid: m.rid, tx, ty, o: { t: 'fail', msg: 'Terlalu jauh.' } as Outcome });
+      c.send('outcome', { rid: m.rid, tx, ty, o: { t: 'fail', msg: 'Terlalu jauh.' } as Outcome, area: this.area(tx, ty) });
       return;
     }
     const sel = Number(m?.sel);
@@ -315,16 +332,29 @@ export class FarmRoom extends Room {
     const before = this.snapshotArea(tx, ty);
     const o = resolveAction(v, tx, ty, { serverSide: true, animalUid: uid, playerTile: this.feetTile(l.p) });
     writeBack(v, this.world, l.p);
-    c.send('outcome', { rid: m.rid, tx, ty, o });
     this.sendMe(l);
+    // 'area' = keadaan petak 3x3 versi server, supaya prediksi client bisa dikoreksi
+    const fix: Record<string, unknown> = { rid: m.rid, tx, ty, o, area: this.area(tx, ty) };
+    if (o.t === 'fail' || o.t === 'toast' || o.t === 'none') fix.herd = { animals: this.world.animals, pen: this.world.pen };
+    c.send('outcome', fix);
     // kabari pemain lain: efek visual + perubahan dunia
     if (o.t !== 'fail' && o.t !== 'none' && o.t !== 'toast') {
       this.broadcast('fx', { sid: c.sessionId, tx, ty, o }, { except: c });
       const plots = this.diffArea(tx, ty, before);
-      if (Object.keys(plots).length) this.broadcast('plots', plots);
+      if (Object.keys(plots).length) this.broadcast('plots', plots, { except: c });
       if (o.t === 'animal' || o.t === 'trough') this.broadcast('herd', { animals: this.world.animals, pen: this.world.pen });
       this.dirty = true;
     }
+  }
+
+  private area(tx: number, ty: number): Record<string, unknown> {
+    const r: Record<string, unknown> = {};
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const k = `${tx + dx},${ty + dy}`;
+        r[k] = this.world.plots[k] ?? null;
+      }
+    return r;
   }
 
   private snapshotArea(tx: number, ty: number): Record<string, string> {

@@ -213,6 +213,16 @@ const PLAYER_PAL: CharPalette = {
   pants: '#5a4a7a',
   shoes: '#3a2a20',
 };
+// Variasi warna untuk pemain lain di mode online (skin 1..3; skin 0 = PLAYER_PAL)
+const SKIN_PALS: CharPalette[] = [
+  { ...PLAYER_PAL, hat: '#e86a5a', hatDark: '#b4473b', shirt: '#f0e6d2', shirtDark: '#c9bfa8', hair: '#2a1d16' },
+  { ...PLAYER_PAL, hat: '#7fcf6a', hatDark: '#5a9e48', shirt: '#d65fa0', shirtDark: '#a8437b', hair: '#d9a441' },
+  { ...PLAYER_PAL, hat: null, shirt: '#f2a23a', shirtDark: '#c47d22', hair: '#1c1c2a', pants: '#3a5a7a' },
+];
+export const SKIN_COUNT = SKIN_PALS.length + 1;
+/** Awalan nama frame karakter untuk skin tertentu. */
+export const skinPrefix = (skin: number) => (skin > 0 && skin < SKIN_COUNT ? `player${skin}` : 'player');
+
 const NPC_PAL: CharPalette = {
   hat: null,
   hatDark: '#000',
@@ -567,7 +577,8 @@ export function generateTextures(scene: Phaser.Scene): void {
   tex.addCanvas('grass', grass);
 
   const sheet = new SheetBuilder(512, 512);
-  for (const [prefix, pal] of [['player', PLAYER_PAL], ['npc', NPC_PAL]] as const)
+  const chars: [string, CharPalette][] = [['player', PLAYER_PAL], ['npc', NPC_PAL], ...SKIN_PALS.map((p, i): [string, CharPalette] => [`player${i + 1}`, p])];
+  for (const [prefix, pal] of chars)
     for (const f of FACINGS) for (let i = 0; i < 3; i++) sheet.add(`${prefix}_${f}_${i}`, character(pal, f, i));
 
   sheet.add('tree', tree());
@@ -606,7 +617,7 @@ export function generateTextures(scene: Phaser.Scene): void {
 
 /** Buat animasi jalan/diam untuk karakter (player & npc). */
 export function createAnimations(scene: Phaser.Scene): void {
-  for (const who of ['player', 'npc']) {
+  for (const who of ['player', 'npc', ...SKIN_PALS.map((_, i) => `player${i + 1}`)]) {
     for (const f of FACINGS) {
       const key = `${who}_walk_${f}`;
       if (scene.anims.exists(key)) continue;
