@@ -1,0 +1,71 @@
+{
+  "_doc": "Dialog bercabang. entry dicek dari atas, node pertama yang syaratnya cocok dipakai. Placeholder: {player} {season} {day}. Efek: give, gold, setFlag, friendship. Syarat: ifFlag, ifNotFlag, ifSeason, ifToday (sudah bicara hari ini).",
+  "id": "rimba",
+  "name": "Pak Rimba",
+  "entry": [
+    { "ifNotFlag": "met", "node": "intro" },
+    { "ifToday": true, "node": "again" },
+    { "node": "greet" }
+  ],
+  "nodes": {
+    "intro": {
+      "text": "Wah, kamu penghuni baru ladang di ujung jalan itu ya? Aku Rimba, sudah lama berkebun di lembah ini.",
+      "effects": { "setFlag": "met" },
+      "choices": [
+        { "text": "Salam kenal, Pak!", "next": "intro_nice" },
+        { "text": "Ada tips bertani?", "next": "tips" }
+      ]
+    },
+    "intro_nice": {
+      "text": "Salam kenal juga. Nih, bawa beberapa benih lobak. Cepat tumbuh, cocok buat pemula.",
+      "effects": { "give": { "item": "seed_lobak", "qty": 5 }, "friendship": 1 },
+      "choices": [{ "text": "Terima kasih banyak!", "next": "end" }]
+    },
+    "greet": {
+      "text": "Selamat datang lagi. Musim {season}, hari ke-{day}. Mau ngobrol apa?",
+      "choices": [
+        { "text": "Tanaman apa yang cocok sekarang?", "next": "season_tip" },
+        { "text": "Cara cepat dapat uang?", "next": "money" },
+        { "text": "Boleh minta benih?", "next": "ask_seed", "ifNotFlag": "seedGiftSeason" },
+        { "text": "Sampai jumpa.", "next": "end" }
+      ]
+    },
+    "again": {
+      "text": "Hehe, kita sudah ngobrol hari ini. Jangan lupa siram tanamanmu!",
+      "choices": [{ "text": "Siap, Pak.", "next": "end" }]
+    },
+    "tips": {
+      "text": "Cangkul tanah, tanam benih, lalu siram setiap hari. Tanaman yang tidak disiram tidak akan tumbuh. Tidur memulihkan tenaga.",
+      "choices": [
+        { "text": "Kalau musim ganti?", "next": "tips_season" },
+        { "text": "Oke, paham!", "next": "end" }
+      ]
+    },
+    "tips_season": {
+      "text": "Tiap tanaman punya musimnya. Kalau musim berganti dan tanamannya tidak cocok, ia akan layu. Rencanakan baik-baik.",
+      "effects": { "friendship": 1 },
+      "choices": [{ "text": "Terima kasih, Pak.", "next": "end" }]
+    },
+    "season_tip": {
+      "text": "Hmm, coba cek kios benih. Kios hanya menjual benih yang cocok untuk musim {season}.",
+      "choices": [{ "text": "Oke.", "next": "end" }]
+    },
+    "money": {
+      "text": "Jagung harganya paling mahal, tapi lama tumbuhnya. Tomat bisa dipanen berkali-kali. Lobak cepat dan aman.",
+      "choices": [
+        { "text": "Mana yang Bapak suka?", "next": "fav" },
+        { "text": "Sip.", "next": "end" }
+      ]
+    },
+    "fav": {
+      "text": "Aku? Lobak, tentu saja. Renyah dan pedas sedikit. Kalau kamu panen, bawakan satu ya!",
+      "effects": { "friendship": 1 },
+      "choices": [{ "text": "Nanti kubawakan!", "next": "end" }]
+    },
+    "ask_seed": {
+      "text": "Boleh. Ambil ini, tapi cuma sekali per musim ya.",
+      "effects": { "give": { "item": "seed_tomat", "qty": 2 }, "setFlag": "seedGiftSeason" },
+      "choices": [{ "text": "Makasih, Pak!", "next": "end" }]
+    }
+  }
+}

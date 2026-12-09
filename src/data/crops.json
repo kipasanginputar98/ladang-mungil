@@ -1,0 +1,35 @@
+{
+  "_doc": "Data tanaman. growDays = jumlah hari di tiap tahap (benih, tunas, muda, dewasa) sebelum siap panen. regrowDays > 0 berarti tanaman berbuah lagi setelah dipanen. art.type: root | vine | stalk.",
+  "crops": [
+    {
+      "id": "lobak",
+      "name": "Lobak",
+      "seasons": ["semi", "gugur"],
+      "growDays": [1, 1, 1, 1],
+      "regrowDays": 0,
+      "seedPrice": 20,
+      "sellPrice": 45,
+      "art": { "type": "root", "leaf": "#5fb04a", "fruit": "#f2ecf0", "accent": "#d9577a" }
+    },
+    {
+      "id": "tomat",
+      "name": "Tomat",
+      "seasons": ["semi", "panas"],
+      "growDays": [1, 2, 2, 2],
+      "regrowDays": 3,
+      "seedPrice": 40,
+      "sellPrice": 30,
+      "art": { "type": "vine", "leaf": "#3f9a45", "fruit": "#e2483b", "accent": "#ffb2a0" }
+    },
+    {
+      "id": "jagung",
+      "name": "Jagung",
+      "seasons": ["panas", "gugur"],
+      "growDays": [2, 2, 3, 3],
+      "regrowDays": 0,
+      "seedPrice": 60,
+      "sellPrice": 120,
+      "art": { "type": "stalk", "leaf": "#7cb342", "fruit": "#f5c542", "accent": "#fff3a6" }
+    }
+  ]
+}

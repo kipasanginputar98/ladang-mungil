@@ -1,0 +1,8 @@
+{
+  "_doc": "Item alat. Benih (seed_<id>) dan hasil panen (crop_<id>) dibuat otomatis dari crops.json.",
+  "tools": [
+    { "id": "hoe", "name": "Cangkul", "desc": "Gemburkan tanah ladang.", "energy": 2 },
+    { "id": "can", "name": "Penyiram", "desc": "Siram tanah. Isi ulang di kolam.", "energy": 1, "capacity": 20 },
+    { "id": "basket", "name": "Keranjang", "desc": "Panen tanaman matang di sekitar (3x3).", "energy": 0 }
+  ]
+}

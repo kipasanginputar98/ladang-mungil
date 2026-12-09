@@ -1,0 +1,27 @@
+{
+  "_doc": "Angka keseimbangan game. Ubah di sini tanpa menyentuh kode.",
+  "dayStartMinute": 360,
+  "dayEndMinute": 1560,
+  "realMsPerGameMinute": 700,
+  "daysPerSeason": 10,
+  "seasons": [
+    { "id": "semi", "name": "Semi" },
+    { "id": "panas", "name": "Panas" },
+    { "id": "gugur", "name": "Gugur" },
+    { "id": "dingin", "name": "Dingin" }
+  ],
+  "maxEnergy": 100,
+  "faintEnergyRatio": 0.5,
+  "startGold": 150,
+  "playerSpeed": 64,
+  "startInventory": [
+    { "id": "hoe", "qty": 1 },
+    { "id": "can", "qty": 1 },
+    { "id": "basket", "qty": 1 },
+    { "id": "seed_lobak", "qty": 8 },
+    { "id": "seed_tomat", "qty": 3 }
+  ],
+  "hotbarSize": 9,
+  "bagSize": 18,
+  "maxStack": 99
+}

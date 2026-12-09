@@ -1,0 +1,523 @@
+// Membuat semua tekstur game lewat kode (tanpa file gambar eksternal).
+import Phaser from 'phaser';
+import { PixelCanvas, rng, SheetBuilder } from './PixelCanvas';
+import { P } from './palette';
+import { CROPS, type CropDef } from '../data';
+import { TILE, TILE_COUNT } from '../config';
+
+type Facing = 'down' | 'up' | 'left' | 'right';
+export const FACINGS: Facing[] = ['down', 'up', 'left', 'right'];
+
+// ---------- Tile ----------
+function speckle(pc: PixelCanvas, seed: number, colors: string[], count: number) {
+  const r = rng(seed);
+  for (let i = 0; i < count; i++) pc.set(r() * pc.w, r() * pc.h, colors[Math.floor(r() * colors.length)]);
+}
+
+function grassTile(seed: number): PixelCanvas {
+  const pc = new PixelCanvas(TILE, TILE).fill(P.grass);
+  speckle(pc, seed, [P.grassDark, P.grassDark, P.grassLight], 22);
+  return pc;
+}
+
+function tileFlowers(): PixelCanvas {
+  const pc = grassTile(2);
+  const flowers: [number, number, string][] = [
+    [3, 4, '#fff6e0'],
+    [11, 6, '#f7d04a'],
+    [6, 11, '#f39ac0'],
+    [13, 13, '#fff6e0'],
+  ];
+  for (const [x, y, c] of flowers) {
+    pc.set(x, y - 1, c).set(x - 1, y, c).set(x + 1, y, c).set(x, y + 1, c).set(x, y, '#f0a830');
+  }
+  return pc;
+}
+
+function tileTall(): PixelCanvas {
+  const pc = grassTile(3);
+  const blades = [2, 5, 8, 11, 13];
+  blades.forEach((x, i) => {
+    const h = 3 + (i % 3);
+    const by = 9 + (i % 2) * 4;
+    for (let j = 0; j < h; j++) pc.set(x + (j > 2 ? 1 : 0), by - j, j === h - 1 ? P.grassLight : P.grassDeep);
+  });
+  return pc;
+}
+
+function tilePath(): PixelCanvas {
+  const pc = new PixelCanvas(TILE, TILE).fill(P.path);
+  speckle(pc, 4, [P.pathDark, P.pathDark, P.pathLight], 20);
+  const r = rng(44);
+  for (let i = 0; i < 3; i++) {
+    const x = 2 + r() * 11;
+    const y = 2 + r() * 11;
+    pc.rect(x, y, 2, 1, P.pathLight).set(x, y + 1, P.pathDark).set(x + 1, y + 1, P.pathDark);
+  }
+  return pc;
+}
+
+function tileField(): PixelCanvas {
+  const pc = new PixelCanvas(TILE, TILE).fill(P.dirt);
+  speckle(pc, 5, [P.dirtDark, P.dirtDark, P.grassDark, P.pathDark], 26);
+  return pc;
+}
+
+function tileTilled(base: string, dark: string, light: string, seed: number): PixelCanvas {
+  const pc = new PixelCanvas(TILE, TILE).fill(base);
+  for (let y = 2; y < TILE; y += 4) {
+    for (let x = 1; x < TILE - 1; x++) {
+      pc.set(x, y, dark);
+      pc.set(x, y + 1, light);
+    }
+  }
+  speckle(pc, seed, [dark], 6);
+  // tepi agar petak terlihat
+  for (let i = 0; i < TILE; i++) {
+    pc.set(i, 0, dark).set(i, TILE - 1, dark).set(0, i, dark).set(TILE - 1, i, dark);
+  }
+  return pc;
+}
+
+function tileWater(): PixelCanvas {
+  const pc = new PixelCanvas(TILE, TILE).fill(P.water);
+  speckle(pc, 7, [P.waterDark], 10);
+  const waves: [number, number][] = [
+    [2, 3],
+    [9, 6],
+    [4, 11],
+    [11, 13],
+  ];
+  for (const [x, y] of waves) pc.rect(x, y, 3, 1, P.waterLight).set(x + 3, y + 1, P.waterLight);
+  return pc;
+}
+
+function tileFence(vertical: boolean): PixelCanvas {
+  const pc = grassTile(8 + (vertical ? 1 : 0));
+  if (!vertical) {
+    pc.rect(0, 5, 16, 2, P.wood).rect(0, 7, 16, 1, P.woodDark);
+    pc.rect(0, 10, 16, 2, P.wood).rect(0, 12, 16, 1, P.woodDark);
+    pc.rect(6, 2, 4, 12, P.woodLight).rect(9, 2, 1, 12, P.woodDark).rect(6, 14, 4, 1, P.outline);
+    pc.rect(6, 2, 4, 1, P.cream);
+  } else {
+    pc.rect(6, 0, 4, 16, P.wood).rect(9, 0, 1, 16, P.woodDark).rect(6, 0, 1, 16, P.woodLight);
+    pc.rect(5, 3, 6, 2, P.woodLight).rect(5, 5, 6, 1, P.woodDark);
+    pc.rect(5, 11, 6, 2, P.woodLight).rect(5, 13, 6, 1, P.woodDark);
+  }
+  return pc;
+}
+
+function makeTiles(): HTMLCanvasElement {
+  const tiles = [
+    grassTile(1),
+    tileFlowers(),
+    tileTall(),
+    tilePath(),
+    tileField(),
+    tileTilled(P.tilled, P.tilledDark, P.tilledLight, 6),
+    tileTilled(P.wet, P.wetDark, P.wetLight, 6),
+    tileWater(),
+    tileFence(false),
+    tileFence(true),
+  ];
+  const canvas = document.createElement('canvas');
+  canvas.width = TILE * TILE_COUNT;
+  canvas.height = TILE;
+  const ctx = canvas.getContext('2d')!;
+  tiles.forEach((t, i) => t.drawTo(ctx, i * TILE, 0));
+  return canvas;
+}
+
+// ---------- Karakter ----------
+interface CharPalette {
+  hat: string | null;
+  hatDark: string;
+  hair: string;
+  shirt: string;
+  shirtDark: string;
+  pants: string;
+  shoes: string;
+  beard?: string;
+}
+
+function character(pal: CharPalette, facing: Facing, frame: number): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  const step = frame === 0 ? 0 : frame === 1 ? 1 : -1;
+  const bob = frame === 0 ? 0 : 1;
+  const oy = 1 - bob + 1; // badan sedikit naik turun saat jalan
+
+  // kaki
+  const legY = 11 + oy;
+  const lUp = step === 1 ? 1 : 0;
+  const rUp = step === -1 ? 1 : 0;
+  if (facing === 'left' || facing === 'right') {
+    const fwd = facing === 'right' ? 1 : -1;
+    pc.rect(6 + (step !== 0 ? fwd : 0), legY, 2, 3 - lUp, pal.pants).set(6 + (step !== 0 ? fwd : 0), legY + 2 - lUp, pal.shoes);
+    pc.rect(8 - (step !== 0 ? fwd : 0), legY, 2, 3 - rUp, pal.pants).set(9 - (step !== 0 ? fwd : 0), legY + 2 - rUp, pal.shoes);
+  } else {
+    pc.rect(5, legY, 2, 3 - lUp, pal.pants).rect(5, legY + 2 - lUp, 2, 1, pal.shoes);
+    pc.rect(9, legY, 2, 3 - rUp, pal.pants).rect(9, legY + 2 - rUp, 2, 1, pal.shoes);
+    pc.rect(7, legY, 2, 1, pal.pants);
+  }
+
+  // badan
+  const bodyY = 7 + oy;
+  pc.rect(4, bodyY, 8, 4, pal.shirt).rect(4, bodyY + 3, 8, 1, pal.shirtDark);
+  // lengan berayun
+  const armSwing = facing === 'down' || facing === 'up' ? step : 0;
+  if (facing === 'left' || facing === 'right') {
+    const ax = facing === 'right' ? 7 + step : 7 - step;
+    pc.rect(ax, bodyY + 1, 2, 3, pal.shirtDark).set(ax, bodyY + 3, P.skin).set(ax + 1, bodyY + 3, P.skin);
+  } else {
+    pc.rect(3, bodyY + armSwing, 1, 3, pal.shirtDark).set(3, bodyY + 3 + armSwing, P.skin);
+    pc.rect(12, bodyY - armSwing, 1, 3, pal.shirtDark).set(12, bodyY + 3 - armSwing, P.skin);
+  }
+
+  // kepala
+  const headY = 2 + oy;
+  pc.rect(5, headY, 6, 5, P.skin).rect(5, headY + 4, 6, 1, P.skinDark);
+  if (facing === 'down') {
+    pc.set(6, headY + 2, P.outline).set(9, headY + 2, P.outline);
+    pc.rect(5, headY, 6, 1, pal.hair);
+    if (pal.beard) pc.rect(6, headY + 3, 4, 2, pal.beard).set(7, headY + 3, P.skin).set(8, headY + 3, P.skin);
+    else pc.set(7, headY + 3, P.skinDark).set(8, headY + 3, P.skinDark);
+  } else if (facing === 'up') {
+    pc.rect(5, headY, 6, 4, pal.hair);
+  } else {
+    const back = facing === 'right' ? 5 : 9;
+    const eye = facing === 'right' ? 9 : 6;
+    pc.rect(5, headY, 6, 1, pal.hair).rect(back, headY, 2, 4, pal.hair);
+    pc.set(eye, headY + 2, P.outline);
+    if (pal.beard) pc.rect(facing === 'right' ? 8 : 6, headY + 3, 3, 2, pal.beard);
+  }
+
+  // topi
+  if (pal.hat) {
+    pc.rect(3, headY, 10, 1, pal.hatDark);
+    pc.rect(5, headY - 2, 6, 2, pal.hat).rect(5, headY - 1, 6, 1, pal.hatDark);
+    pc.rect(6, headY - 2, 4, 1, pal.hat);
+  } else {
+    pc.rect(5, headY - 1, 6, 1, pal.hair);
+  }
+
+  pc.outline(P.outline);
+  return pc;
+}
+
+const PLAYER_PAL: CharPalette = {
+  hat: '#e8c25a',
+  hatDark: '#b8913a',
+  hair: '#6b3f22',
+  shirt: '#4f8fd6',
+  shirtDark: '#3a6ead',
+  pants: '#5a4a7a',
+  shoes: '#3a2a20',
+};
+const NPC_PAL: CharPalette = {
+  hat: null,
+  hatDark: '#000',
+  hair: '#c9c4bc',
+  shirt: '#5e8f4a',
+  shirtDark: '#466e37',
+  pants: '#7a5a3a',
+  shoes: '#3a2a20',
+  beard: '#e2ddd4',
+};
+
+// ---------- Objek dunia ----------
+function tree(): PixelCanvas {
+  const pc = new PixelCanvas(28, 36);
+  pc.rect(11, 22, 6, 13, P.trunk).rect(15, 22, 2, 13, P.trunkDark).rect(10, 33, 8, 2, P.trunk);
+  pc.disc(14, 12, 11, P.leaf).disc(7, 17, 6.5, P.leaf).disc(21, 17, 6.5, P.leaf);
+  // bayangan bawah tajuk
+  for (let x = 0; x < 28; x++)
+    for (let y = 15; y < 26; y++) if (pc.get(x, y) === P.leaf && (x + y) % 2 === 0) pc.set(x, y, P.leafDark);
+  pc.disc(10, 8, 4, P.leafLight).disc(15, 6, 2.5, P.leafLight);
+  const r = rng(9);
+  for (let i = 0; i < 18; i++) {
+    const x = Math.floor(r() * 28);
+    const y = Math.floor(r() * 24);
+    if (pc.get(x, y) === P.leaf) pc.set(x, y, i % 2 ? P.leafLight : P.leafDark);
+  }
+  pc.outline(P.outlineSoft);
+  return pc;
+}
+
+function house(): PixelCanvas {
+  const W = 64;
+  const H = 64;
+  const pc = new PixelCanvas(W, H);
+  const wallTop = 28;
+  // dinding
+  pc.rect(2, wallTop, W - 4, H - wallTop, P.wall);
+  for (let y = wallTop + 3; y < H; y += 4) pc.rect(2, y, W - 4, 1, P.wallDark);
+  pc.rect(2, wallTop, 2, H - wallTop, P.wallDark).rect(W - 4, wallTop, 2, H - wallTop, P.wallDark);
+  // atap
+  for (let y = 0; y < wallTop + 2; y++) {
+    const inset = Math.max(0, 12 - Math.floor(y / 2));
+    pc.rect(inset, y + 2, W - inset * 2, 1, y % 4 === 3 ? P.roofDark : P.roof);
+  }
+  pc.rect(0, wallTop, W, 2, P.roofDark);
+  for (let y = 4; y < wallTop; y += 4) for (let x = (y / 4) % 2 ? 3 : 7; x < W; x += 8) pc.set(x, y + 2, P.roofLight);
+  // cerobong
+  pc.rect(46, 0, 7, 10, '#9b8f86').rect(46, 0, 7, 2, '#6f655e').rect(51, 2, 2, 8, '#7d726b');
+  // pintu (kolom tile ke-3, x 32..47)
+  pc.rect(34, 44, 12, 20, P.woodDark).rect(35, 45, 10, 19, P.wood);
+  pc.rect(39, 45, 2, 19, P.woodDark).set(43, 55, P.gold).set(43, 56, P.gold);
+  pc.rect(33, 42, 14, 2, P.woodDark);
+  // jendela
+  pc.rect(8, 36, 16, 12, P.cream).rect(10, 38, 12, 8, P.glass).rect(15, 38, 2, 8, P.cream).rect(10, 41, 12, 1, P.cream);
+  pc.rect(10, 38, 4, 2, P.white);
+  pc.rect(7, 48, 18, 2, P.woodDark);
+  // pot bunga
+  pc.rect(9, 50, 14, 3, P.roofDark).set(11, 49, '#f39ac0').set(15, 49, '#f7d04a').set(19, 49, '#f39ac0');
+  pc.outline(P.outline);
+  return pc;
+}
+
+function shop(): PixelCanvas {
+  const pc = new PixelCanvas(48, 48);
+  // tiang
+  pc.rect(3, 16, 3, 30, P.woodDark).rect(42, 16, 3, 30, P.woodDark);
+  // dinding belakang
+  pc.rect(5, 18, 38, 14, P.woodDark);
+  for (let x = 7; x < 42; x += 5) pc.rect(x, 18, 1, 14, P.trunkDark);
+  // rak isi barang
+  const goods = ['#e2483b', '#f5c542', '#f2ecf0', '#e2483b', '#7cb342', '#f5c542', '#d9577a'];
+  goods.forEach((c, i) => pc.disc(9 + i * 5, 24, 2, c));
+  // konter
+  pc.rect(2, 32, 44, 14, P.wood).rect(2, 32, 44, 2, P.woodLight).rect(2, 44, 44, 2, P.woodDark);
+  for (let x = 2; x < 46; x += 6) pc.rect(x, 34, 1, 10, P.woodDark);
+  // atap tenda bergaris
+  for (let x = 0; x < 48; x++) {
+    const stripe = Math.floor(x / 6) % 2 === 0 ? '#e9e2d0' : '#d0544a';
+    pc.rect(x, 4, 1, 12, stripe);
+    const scallop = (x % 6 === 2 || x % 6 === 3) ? 2 : 1;
+    pc.rect(x, 16, 1, scallop, stripe);
+  }
+  pc.rect(0, 3, 48, 1, '#8c3430');
+  // papan nama
+  pc.rect(14, 0, 20, 6, P.cream).rect(14, 5, 20, 1, P.wallDark);
+  pc.rect(17, 2, 3, 2, '#7cb342').rect(22, 2, 3, 2, '#e2483b').rect(27, 2, 3, 2, '#f5c542');
+  pc.outline(P.outline);
+  return pc;
+}
+
+function shippingBin(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  pc.rect(1, 6, 14, 9, P.wood).rect(1, 6, 14, 1, P.woodLight);
+  for (let y = 9; y < 15; y += 3) pc.rect(1, y, 14, 1, P.woodDark);
+  pc.rect(0, 3, 16, 3, P.woodLight).rect(0, 5, 16, 1, P.woodDark);
+  pc.rect(6, 4, 4, 3, '#cfcfd6').rect(7, 5, 2, 1, '#8c8c96');
+  pc.outline(P.outline);
+  return pc;
+}
+
+// ---------- Tanaman ----------
+function cropFrame(c: CropDef, stage: number): PixelCanvas {
+  const pc = new PixelCanvas(16, 32);
+  const { leaf, fruit, accent } = c.art;
+  const ground = 29;
+  const leafDark = P.leafDark;
+  if (stage === 0) {
+    pc.rect(5, ground - 1, 6, 2, P.tilledDark).set(6, ground - 2, '#e8d9a8').set(9, ground - 2, '#e8d9a8');
+    return pc;
+  }
+  if (stage === 1) {
+    pc.rect(7, ground - 4, 1, 4, leafDark);
+    pc.rect(4, ground - 6, 3, 2, leaf).rect(8, ground - 7, 3, 2, leaf);
+    pc.outline(P.outlineSoft);
+    return pc;
+  }
+  if (c.art.type === 'root') {
+    const h = stage === 2 ? 6 : stage === 3 ? 9 : 10;
+    for (let i = 0; i < 5; i++) {
+      const x = 3 + i * 2 + (i > 2 ? 1 : 0);
+      const lh = h - Math.abs(2 - i) * 2;
+      pc.rect(x, ground - lh, 2, lh, i % 2 ? leaf : leafDark);
+    }
+    if (stage >= 3) pc.rect(5, ground - 1, 6, 2, fruit);
+    if (stage === 4) pc.rect(5, ground - 3, 6, 3, fruit).rect(5, ground - 3, 6, 1, accent).rect(6, ground, 4, 1, fruit);
+  } else if (c.art.type === 'vine') {
+    const h = stage === 2 ? 10 : 16;
+    pc.rect(7, ground - h - 2, 2, h + 2, P.trunk);
+    for (let y = ground - h; y < ground; y += 3) {
+      pc.rect(4, y, 3, 2, leaf).rect(9, y + 1, 3, 2, leafDark);
+    }
+    if (stage === 3) {
+      pc.set(5, ground - h + 2, '#f7d04a').set(11, ground - h + 6, '#f7d04a').set(4, ground - 4, '#f7d04a');
+    }
+    if (stage === 4) {
+      for (const [x, y] of [[4, ground - h + 3], [10, ground - h + 6], [4, ground - 6], [10, ground - 3]] as const) {
+        pc.disc(x + 1, y + 1, 1.8, fruit).set(x, y, accent);
+      }
+    }
+  } else {
+    const h = stage === 2 ? 12 : stage === 3 ? 22 : 25;
+    pc.rect(7, ground - h, 2, h, leafDark);
+    for (let y = ground - h + 3; y < ground - 1; y += 4) {
+      const left = (y / 4) % 2 < 1;
+      if (left) pc.rect(3, y, 4, 1, leaf).set(2, y - 1, leaf);
+      else pc.rect(9, y, 4, 1, leaf).set(13, y - 1, leaf);
+    }
+    if (stage >= 3) pc.rect(6, ground - h - 2, 4, 2, accent).set(5, ground - h - 3, accent).set(10, ground - h - 3, accent);
+    if (stage === 4) {
+      pc.rect(9, ground - 14, 3, 6, fruit).rect(9, ground - 14, 1, 6, accent).rect(10, ground - 8, 2, 2, leaf);
+      pc.rect(4, ground - 19, 3, 6, fruit).rect(6, ground - 19, 1, 6, accent).rect(4, ground - 13, 2, 2, leaf);
+    }
+  }
+  pc.outline(P.outlineSoft);
+  return pc;
+}
+
+function witheredFrame(): PixelCanvas {
+  const pc = new PixelCanvas(16, 32);
+  pc.rect(7, 22, 2, 7, '#8a6a3a').rect(3, 23, 4, 1, '#a07c45').rect(9, 25, 4, 1, '#a07c45').set(2, 24, '#a07c45');
+  pc.outline(P.outlineSoft);
+  return pc;
+}
+
+// ---------- Ikon item ----------
+function iconHoe(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  for (let i = 0; i < 10; i++) pc.set(4 + i, 13 - i, P.woodLight).set(5 + i, 13 - i, P.woodDark);
+  pc.rect(9, 2, 5, 3, '#aeb4c0').rect(12, 2, 2, 5, '#aeb4c0').rect(9, 2, 5, 1, '#e6e9ef').rect(13, 5, 1, 2, '#7a808c');
+  pc.outline(P.outline);
+  return pc;
+}
+function iconCan(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  pc.rect(3, 6, 8, 7, '#5aa7d6').rect(3, 6, 8, 1, '#9fd3ef').rect(3, 12, 8, 1, '#3a7aa6');
+  pc.rect(10, 8, 2, 2, '#5aa7d6').rect(12, 6, 1, 3, '#5aa7d6').rect(13, 5, 2, 2, '#9fd3ef');
+  pc.rect(4, 3, 6, 1, '#3a7aa6').set(4, 4, '#3a7aa6').set(9, 4, '#3a7aa6').set(4, 5, '#3a7aa6').set(9, 5, '#3a7aa6');
+  pc.outline(P.outline);
+  return pc;
+}
+function iconBasket(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  pc.rect(2, 7, 12, 7, P.woodLight);
+  for (let y = 8; y < 14; y += 2) for (let x = 2 + ((y / 2) % 2); x < 14; x += 2) pc.set(x, y, P.wood);
+  pc.rect(2, 7, 12, 1, P.woodDark);
+  pc.disc(5.5, 6, 2, '#e2483b').disc(9.5, 6, 2, '#f5c542');
+  for (let x = 4; x < 12; x++) pc.set(x, x < 8 ? 7 - (x - 3) : 7 - (12 - x), P.woodDark);
+  pc.outline(P.outline);
+  return pc;
+}
+function iconSeed(c: CropDef): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  pc.rect(4, 4, 8, 10, '#e2cfa0').rect(4, 4, 8, 1, '#c9b07a').rect(5, 2, 6, 2, '#c9b07a');
+  pc.rect(5, 7, 6, 5, P.cream).disc(8, 9.5, 2, c.art.fruit).set(8, 7, c.art.leaf).set(9, 7, c.art.leaf);
+  pc.rect(4, 13, 8, 1, '#b39a66');
+  pc.outline(P.outline);
+  return pc;
+}
+function iconCrop(c: CropDef): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  const { leaf, fruit, accent } = c.art;
+  if (c.art.type === 'root') {
+    pc.disc(8, 10, 4, fruit).rect(7, 13, 2, 2, fruit).set(8, 15, fruit);
+    pc.rect(5, 7, 6, 2, accent);
+    pc.rect(6, 2, 1, 5, leaf).rect(8, 1, 1, 6, P.leafDark).rect(10, 3, 1, 4, leaf);
+  } else if (c.art.type === 'vine') {
+    pc.disc(8, 9.5, 5, fruit).set(5, 7, accent).set(6, 6, accent);
+    pc.rect(6, 4, 5, 1, leaf).rect(8, 2, 1, 3, P.leafDark);
+  } else {
+    pc.rect(6, 3, 5, 10, fruit);
+    for (let y = 4; y < 13; y += 2) pc.set(7, y, accent).set(9, y + 1, accent);
+    pc.rect(4, 8, 2, 6, leaf).rect(11, 8, 2, 6, leaf).rect(7, 13, 3, 2, leaf);
+  }
+  pc.outline(P.outline);
+  return pc;
+}
+
+// ---------- UI & efek ----------
+function slotFrame(selected: boolean): PixelCanvas {
+  const pc = new PixelCanvas(20, 20);
+  pc.fill(selected ? '#f7c948' : '#1a1424');
+  pc.rect(1, 1, 18, 18, selected ? '#fff1b8' : '#5a4a78');
+  pc.rect(2, 2, 16, 16, selected ? '#6b5590' : '#3a2e52');
+  pc.rect(2, 2, 16, 1, selected ? '#7d68a3' : '#45385f');
+  return pc;
+}
+function cursorFrame(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  const c = '#ffffff';
+  for (const [x, y, dx, dy] of [[0, 0, 1, 1], [15, 0, -1, 1], [0, 15, 1, -1], [15, 15, -1, -1]] as const) {
+    pc.set(x, y, c).set(x + dx, y, c).set(x + 2 * dx, y, c).set(x, y + dy, c).set(x, y + 2 * dy, c);
+  }
+  return pc;
+}
+function solid(w: number, h: number, c = '#ffffff'): PixelCanvas {
+  return new PixelCanvas(w, h).fill(c);
+}
+function dropFrame(): PixelCanvas {
+  return new PixelCanvas(3, 4).set(1, 0, '#ffffff').rect(0, 1, 3, 2, '#ffffff').set(1, 3, '#ffffff');
+}
+function heartFrame(): PixelCanvas {
+  return new PixelCanvas(7, 6).pattern(0, 0, [' r r ', 'rrrrr', 'rrrrr', ' rrr ', '  r  '].map((s) => ' ' + s + ' '), { r: '#e2483b' }).outline(P.outline);
+}
+function zzzFrame(): PixelCanvas {
+  return new PixelCanvas(6, 6).pattern(0, 0, ['wwwww', '   w ', '  w  ', ' w   ', 'wwwww'], { w: '#ffffff' });
+}
+
+// ---------- Registrasi ke Phaser ----------
+export function generateTextures(scene: Phaser.Scene): void {
+  const tex = scene.textures;
+  if (tex.exists('tiles')) return;
+  tex.addCanvas('tiles', makeTiles());
+  const grass = document.createElement('canvas');
+  grass.width = grass.height = TILE;
+  grassTile(1).drawTo(grass.getContext('2d')!, 0, 0);
+  tex.addCanvas('grass', grass);
+
+  const sheet = new SheetBuilder(512, 512);
+  for (const [prefix, pal] of [['player', PLAYER_PAL], ['npc', NPC_PAL]] as const)
+    for (const f of FACINGS) for (let i = 0; i < 3; i++) sheet.add(`${prefix}_${f}_${i}`, character(pal, f, i));
+
+  sheet.add('tree', tree());
+  sheet.add('house', house());
+  sheet.add('shop', shop());
+  sheet.add('bin', shippingBin());
+  for (const c of CROPS) {
+    for (let s = 0; s <= 4; s++) sheet.add(`crop_${c.id}_${s}`, cropFrame(c, s));
+    sheet.add(`icon_seed_${c.id}`, iconSeed(c));
+    sheet.add(`icon_crop_${c.id}`, iconCrop(c));
+  }
+  sheet.add('crop_withered', witheredFrame());
+  sheet.add('icon_hoe', iconHoe());
+  sheet.add('icon_can', iconCan());
+  sheet.add('icon_basket', iconBasket());
+  sheet.add('slot', slotFrame(false));
+  sheet.add('slot_sel', slotFrame(true));
+  sheet.add('cursor', cursorFrame());
+  sheet.add('px', solid(2, 2));
+  sheet.add('drop', dropFrame());
+  sheet.add('heart', heartFrame());
+  sheet.add('zzz', zzzFrame());
+  sheet.add('shadow', new PixelCanvas(10, 4).rect(1, 0, 8, 4, '#00000055').rect(0, 1, 10, 2, '#00000055'));
+
+  const atlas = tex.addCanvas('atlas', sheet.canvas)!;
+  for (const f of sheet.frames) atlas.add(f.name, 0, f.x, f.y, f.w, f.h);
+}
+
+/** Buat animasi jalan/diam untuk karakter (player & npc). */
+export function createAnimations(scene: Phaser.Scene): void {
+  for (const who of ['player', 'npc']) {
+    for (const f of FACINGS) {
+      const key = `${who}_walk_${f}`;
+      if (scene.anims.exists(key)) continue;
+      scene.anims.create({
+        key,
+        frames: [1, 0, 2, 0].map((i) => ({ key: 'atlas', frame: `${who}_${f}_${i}` })),
+        frameRate: 8,
+        repeat: -1,
+      });
+    }
+  }
+}
+
+export function itemIcon(id: string): string {
+  if (id.startsWith('seed_')) return `icon_seed_${id.slice(5)}`;
+  if (id.startsWith('crop_')) return `icon_crop_${id.slice(5)}`;
+  return `icon_${id}`;
+}
