@@ -4,21 +4,18 @@ import { CHAR_TO_TILE, DEPTH, T, TILE } from '../config';
 import { ctx } from '../core/ctx';
 import { bus, EV } from '../core/events';
 import { plotKey } from '../core/state';
-import { ITEMS, MAP, NPC } from '../data';
+import { MAP, NPC } from '../data';
 import { Player } from '../entities/Player';
 import { Npc } from '../entities/Npc';
 import { Animal } from '../entities/Animal';
-import { fillTrough, interactAnimal } from '../systems/AnimalSystem';
-import { getPlot, harvest, isField, isRipe, plant, till, water } from '../systems/FarmSystem';
-import { selectedSlot, removeAt, select, HOTBAR } from '../systems/InventorySystem';
-import { ship } from '../systems/EconomySystem';
+import { getPlot, isField } from '../systems/FarmSystem';
+import { inRect, resolveAction, isBlocked, type ActionHints, type Outcome } from '../systems/ActionSystem';
+import { select, HOTBAR } from '../systems/InventorySystem';
 import { endDay } from '../systems/DaySystem';
 import { saveGame } from '../systems/SaveSystem';
 import { SLOT_ACTIONS } from '../systems/InputSystem';
 import { worldZoom } from '../ui/layout';
 
-type Rect = { x: number; y: number; w: number; h: number };
-const inRect = (r: Rect, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 
 export class FarmScene extends Phaser.Scene {
   private layer!: Phaser.Tilemaps.TilemapLayer;
@@ -173,13 +170,7 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private walkable(tx: number, ty: number): boolean {
-    const ch = MAP.ground[ty]?.[tx];
-    if (!ch || ch === 'T' || ch === '~' || ch === '-' || ch === '|') return false;
-    const { house, shop, bin, pen } = MAP.objects;
-    if (inRect(house, tx, ty) || inRect(shop, tx, ty) || inRect(pen.barn, tx, ty)) return false;
-    if (tx === bin.x && ty === bin.y) return false;
-    if (ty === pen.trough.y && tx >= pen.trough.x && tx < pen.trough.x + pen.trough.w) return false;
-    return true;
+    return !isBlocked(tx, ty);
   }
 
   /** Samakan sprite hewan dengan ctx.state.animals (setelah beli, tidur, atau load). */
@@ -337,18 +328,6 @@ export class FarmScene extends Phaser.Scene {
     }
   }
 
-  private spend(cost: number): boolean {
-    const s = ctx.state;
-    if (cost <= 0) return true;
-    if (s.energy < cost) {
-      this.fail('Terlalu lelah... pulang dan tidur dulu.');
-      return false;
-    }
-    s.energy -= cost;
-    bus.emit(EV.STATE_CHANGED);
-    return true;
-  }
-
   // ---------- interaksi ----------
   private npcAt(tx: number, ty: number): boolean {
     const nf = this.npc.feet;
@@ -359,155 +338,136 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private doAction(tx: number, ty: number): void {
-    const s = ctx.state;
-    const { house, shop, bin } = MAP.objects;
-    const time = this.time.now;
     this.player.faceToward(tx, ty);
-
-    if (this.npcAt(tx, ty)) {
-      this.npc.talking = true;
-      this.npc.faceToward(this.player.feet.x, this.player.feet.y);
-      bus.emit(EV.OPEN_DIALOG, NPC.id);
-      return;
-    }
-    if (inRect(house, tx, ty)) {
-      bus.emit(EV.OPEN_SLEEP);
-      return;
-    }
-    if (inRect(shop, tx, ty)) {
-      bus.emit(EV.OPEN_SHOP);
-      return;
-    }
-    if (tx === bin.x && ty === bin.y) {
-      const sel = selectedSlot(s);
-      const msg = ship(s, s.selected);
-      if (sel && ITEMS[sel.id].kind === 'crop') {
-        ctx.audio.play('coin');
-        this.burst(bin.x * TILE + 8, bin.y * TILE + 4, 0xf7c948, 8);
-        this.toast(msg);
-      } else this.fail(msg);
-      return;
-    }
-
-    // ternak: palung & hewan
     const pen = MAP.objects.pen;
-    if (ty === pen.trough.y && tx >= pen.trough.x && tx < pen.trough.x + pen.trough.w) {
-      const r = fillTrough(s);
-      if (r.added > 0) {
-        ctx.audio.play('plant');
-        this.burst((pen.trough.x + 1) * TILE, pen.trough.y * TILE + 8, 0xe8cf86, 10, 'px', 12);
-        this.troughImg.setFrame('trough_full');
-        this.player.useTool(time);
-        this.toast(r.msg);
-      } else this.fail(r.msg);
+    const pt = this.player.tile;
+    const inPen = inRect(pen, tx, ty) || inRect(pen, pt.x, pt.y);
+    const hints: ActionHints = {
+      npcNear: this.npcAt(tx, ty),
+      animalUid: inPen ? (this.animalAt(tx, ty)?.uid ?? null) : null,
+      playerTile: pt,
+    };
+    const { house, shop } = MAP.objects;
+    if (hints.npcNear) return this.applyOutcome({ t: 'npc' }, tx, ty);
+    if (inRect(house, tx, ty)) return this.applyOutcome({ t: 'sleep' }, tx, ty);
+    if (inRect(shop, tx, ty)) return this.applyOutcome({ t: 'shop' }, tx, ty);
+    if (ctx.net) {
+      // online: server yang memutuskan, hasilnya kembali lewat applyOutcome
+      ctx.net.sendAction(tx, ty, hints.animalUid ?? null);
       return;
     }
-    const animal = inRect(pen, tx, ty) || inRect(pen, this.player.tile.x, this.player.tile.y) ? this.animalAt(tx, ty) : null;
-    if (animal) {
-      const r = interactAnimal(s, animal.uid);
-      if (r.type === 'collect') {
-        ctx.audio.play('harvest');
-        this.flyIcon(animal.x, animal.y - 14, `icon_${r.item}`);
-        this.floatText(animal.x, animal.y - 16, r.msg, '#fff3a6');
-        animal.refresh();
-        animal.hop();
-      } else if (r.type === 'pet') {
-        ctx.audio.play('plant');
-        animal.hop();
-        this.burst(animal.x, animal.y - 10, 0xffffff, 3, 'heart', 10);
-        this.toast(r.msg);
-      } else if (r.type === 'info') this.toast(r.msg);
-      else this.fail(r.msg);
-      return;
-    }
-
-    const slot = selectedSlot(s);
-    const def = slot ? ITEMS[slot.id] : null;
-    const px = tx * TILE + TILE / 2;
-    const py = ty * TILE + TILE / 2;
-
-    // air: isi penyiram
-    if (MAP.ground[ty]?.[tx] === '~') {
-      if (def?.id === 'can') {
-        s.water = def.capacity ?? 20;
-        ctx.audio.play('refill');
-        this.burst(px, py, 0x9fd3ef, 10, 'drop', 12);
-        this.toast('Penyiram terisi penuh.');
-        bus.emit(EV.INVENTORY_CHANGED);
-        this.player.useTool(time);
-      }
-      return;
-    }
-
-    // panen (keranjang = area 3x3, selain itu satu petak)
-    if (def?.id === 'basket') {
-      let n = 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (this.harvestAt(tx + dx, ty + dy, n * 60)) n++;
-      if (n === 0) this.fail('Belum ada yang siap panen di sini.');
-      else this.player.useTool(time);
-      return;
-    }
-    if (isRipe(s, tx, ty)) {
-      this.harvestAt(tx, ty, 0);
-      return;
-    }
-
-    if (!def) return;
-    if (def.id === 'hoe') {
-      const p = getPlot(s, tx, ty);
-      if (p && !p.crop?.withered) return this.fail(p.crop ? 'Ada tanaman di sini.' : '');
-      if (!isField(tx, ty)) return this.fail('Hanya tanah ladang yang bisa dicangkul.');
-      if (!this.spend(def.energy)) return;
-      const r = till(s, tx, ty);
-      if (!r.ok) return this.fail(r.msg);
-      ctx.audio.play('hoe');
-      this.player.useTool(time);
-      this.burst(px, py + 2, 0x7a5233, 8, 'px', 9);
-      this.refreshTile(tx, ty);
-      if (r.msg) this.toast(r.msg);
-    } else if (def.id === 'can') {
-      if (s.water <= 0) return this.fail('Penyiram kosong. Isi di kolam.');
-      const p = getPlot(s, tx, ty);
-      if (!p) return this.fail(isField(tx, ty) ? 'Cangkul dulu tanahnya.' : '');
-      if (p.watered) return;
-      if (!this.spend(def.energy)) return;
-      const r = water(s, tx, ty);
-      if (!r.ok) return this.fail(r.msg);
-      ctx.audio.play('water');
-      this.player.useTool(time);
-      this.burst(px, py, 0x74b3e8, 8, 'drop', 10);
-      this.refreshTile(tx, ty);
-      bus.emit(EV.INVENTORY_CHANGED);
-    } else if (def.kind === 'seed' && def.cropId) {
-      const r = plant(s, tx, ty, def.cropId);
-      if (!r.ok) return this.fail(r.msg || (getPlot(s, tx, ty) ? '' : 'Cangkul dulu tanahnya.'));
-      removeAt(s, s.selected, 1);
-      ctx.audio.play('plant');
-      this.player.useTool(time);
-      this.refreshTile(tx, ty, true);
-    } else if (def.kind === 'crop') {
-      this.toast('Jual hasil panen di kotak kayu atau kios.');
-    }
+    const o = resolveAction(ctx.state, tx, ty, hints);
+    this.applyOutcome(o, tx, ty);
   }
 
-  private harvestAt(tx: number, ty: number, delay: number): boolean {
-    const s = ctx.state;
-    if (!isRipe(s, tx, ty)) return false;
-    const r = harvest(s, tx, ty);
-    if (!r.ok) {
-      this.fail(r.msg);
-      return false;
-    }
+  /** Tampilkan hasil aksi (suara, partikel, update petak). Dipakai offline dan online. */
+  applyOutcome(o: Outcome, tx: number, ty: number, mine = true): void {
+    const time = this.time.now;
+    const pen = MAP.objects.pen;
+    const { bin } = MAP.objects;
     const px = tx * TILE + TILE / 2;
     const py = ty * TILE + TILE / 2;
-    this.time.delayedCall(delay, () => {
-      ctx.audio.play('harvest');
-      this.burst(px, py - 4, 0xfff3a6, 10, 'px', 12);
-      if (r.item) this.flyIcon(px, py - 6, `icon_${r.item}`);
-      this.floatText(px, py - 10, r.msg ?? '', '#fff3a6');
-    });
-    this.refreshTile(tx, ty, true);
-    return true;
+    const tool = () => mine && this.player.useTool(time);
+    switch (o.t) {
+      case 'npc':
+        this.npc.talking = true;
+        this.npc.faceToward(this.player.feet.x, this.player.feet.y);
+        bus.emit(EV.OPEN_DIALOG, NPC.id);
+        break;
+      case 'sleep':
+        bus.emit(EV.OPEN_SLEEP);
+        break;
+      case 'shop':
+        bus.emit(EV.OPEN_SHOP);
+        break;
+      case 'ship':
+        if (o.ok) {
+          ctx.audio.play('coin');
+          this.burst(bin.x * TILE + 8, bin.y * TILE + 4, 0xf7c948, 8);
+          if (mine) this.toast(o.msg);
+        } else if (mine) this.fail(o.msg);
+        break;
+      case 'trough':
+        if (o.ok) {
+          ctx.audio.play('plant');
+          this.burst((pen.trough.x + 1) * TILE, pen.trough.y * TILE + 8, 0xe8cf86, 10, 'px', 12);
+          this.troughImg.setFrame('trough_full');
+          tool();
+          if (mine) this.toast(o.msg);
+        } else if (mine) this.fail(o.msg);
+        break;
+      case 'animal': {
+        const animal = this.animals.find((a) => a.uid === o.uid);
+        const r = o.r;
+        if (!animal) break;
+        if (r.type === 'collect') {
+          ctx.audio.play('harvest');
+          if (mine) this.flyIcon(animal.x, animal.y - 14, `icon_${r.item}`);
+          this.floatText(animal.x, animal.y - 16, r.msg, '#fff3a6');
+          animal.refresh();
+          animal.hop();
+        } else if (r.type === 'pet') {
+          ctx.audio.play('plant');
+          animal.hop();
+          this.burst(animal.x, animal.y - 10, 0xffffff, 3, 'heart', 10);
+          if (mine) this.toast(r.msg);
+        } else if (mine) {
+          if (r.type === 'info') this.toast(r.msg);
+          else this.fail(r.msg);
+        }
+        break;
+      }
+      case 'refill':
+        ctx.audio.play('refill');
+        this.burst(px, py, 0x9fd3ef, 10, 'drop', 12);
+        if (mine) this.toast('Penyiram terisi penuh.');
+        tool();
+        break;
+      case 'harvest':
+        o.tiles.forEach((h, i) => {
+          const hx = h.x * TILE + TILE / 2;
+          const hy = h.y * TILE + TILE / 2;
+          this.time.delayedCall(i * 60, () => {
+            ctx.audio.play('harvest');
+            this.burst(hx, hy - 4, 0xfff3a6, 10, 'px', 12);
+            if (mine && h.item) this.flyIcon(hx, hy - 6, `icon_${h.item}`);
+            this.floatText(hx, hy - 10, h.msg, '#fff3a6');
+          });
+          this.refreshTile(h.x, h.y, true);
+        });
+        tool();
+        break;
+      case 'till':
+        ctx.audio.play('hoe');
+        tool();
+        this.burst(px, py + 2, 0x7a5233, 8, 'px', 9);
+        this.refreshTile(o.x, o.y);
+        if (mine && o.msg) this.toast(o.msg);
+        break;
+      case 'water':
+        ctx.audio.play('water');
+        tool();
+        this.burst(px, py, 0x74b3e8, 8, 'drop', 10);
+        this.refreshTile(o.x, o.y);
+        break;
+      case 'plant':
+        ctx.audio.play('plant');
+        tool();
+        this.refreshTile(o.x, o.y, true);
+        break;
+      case 'fail':
+        if (mine) this.fail(o.msg);
+        break;
+      case 'toast':
+        if (mine) this.toast(o.msg);
+        break;
+      case 'none':
+        break;
+    }
+    if (mine) {
+      bus.emit(EV.STATE_CHANGED);
+      bus.emit(EV.INVENTORY_CHANGED);
+    }
   }
 
   private onWorldClick(sx: number, sy: number): void {

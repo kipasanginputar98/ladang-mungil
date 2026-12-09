@@ -4,6 +4,12 @@ import { AudioSystem } from '../systems/AudioSystem';
 import { TimeSystem } from '../systems/TimeSystem';
 import { newGameState, type GameState } from './state';
 
+/** Antarmuka minimal sesi online (implementasi di net/NetSession.ts). */
+export interface NetLike {
+  sendAction(tx: number, ty: number, animalUid: string | null): void;
+  send(type: string, payload?: unknown): void;
+}
+
 export type ModalName = 'dialog' | 'shop' | 'bag' | 'pause' | 'sleep' | null;
 
 export const ctx = {
@@ -15,4 +21,6 @@ export const ctx = {
   modal: null as ModalName,
   /** true saat transisi tidur (layar gelap). */
   busy: false,
+  /** Sesi online aktif (null = single-player). */
+  net: null as NetLike | null,
 };

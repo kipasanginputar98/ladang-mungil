@@ -1,7 +1,28 @@
-import Phaser from 'phaser';
+// Emitter kecil tanpa Phaser, supaya sistem logika bisa dipakai juga di server (Node).
+type Fn = (...args: never[]) => void;
+class Emitter {
+  private map = new Map<string, { fn: Fn; ctx?: unknown }[]>();
+  on(ev: string, fn: Fn, ctx?: unknown): this {
+    const list = this.map.get(ev) ?? [];
+    list.push({ fn, ctx });
+    this.map.set(ev, list);
+    return this;
+  }
+  off(ev: string, fn: Fn, ctx?: unknown): this {
+    const list = this.map.get(ev);
+    if (list) this.map.set(ev, list.filter((l) => !(l.fn === fn && (ctx === undefined || l.ctx === ctx))));
+    return this;
+  }
+  emit(ev: string, ...args: unknown[]): boolean {
+    const list = this.map.get(ev);
+    if (!list?.length) return false;
+    for (const l of list.slice()) (l.fn as (...a: unknown[]) => void).apply(l.ctx, args);
+    return true;
+  }
+}
 
 /** Bus event global: sistem memberi tahu UI/scene tanpa saling bergantung langsung. */
-export const bus = new Phaser.Events.EventEmitter();
+export const bus = new Emitter();
 
 export const EV = {
   STATE_CHANGED: 'state-changed', // hud perlu redraw
