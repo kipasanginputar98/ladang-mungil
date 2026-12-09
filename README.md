@@ -1,6 +1,8 @@
 # Ladang Mungil
 
 Game farming sim 2D top-down pixel art (MVP), dibuat dengan **Phaser 4 + TypeScript + Vite**.
+**Main langsung:** https://kipasanginputar98.github.io/ladang-mungil/
+
 Bisa dimainkan di browser laptop (keyboard + mouse) dan HP (touch, portrait maupun landscape).
 Semua grafis digambar lewat kode dan semua suara disintesis dengan Web Audio, jadi tidak ada aset dari game lain.
 
