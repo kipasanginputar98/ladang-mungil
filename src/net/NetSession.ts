@@ -8,6 +8,7 @@ import { bus, EV } from '../core/events';
 import type { AnimalState, FishingState, HouseState, WoodState, ForageState, GameState, MineState, PenState, Plot, Slot, VehicleState, MachineState, QuestState } from '../core/state';
 import type { DaySummary } from '../systems/DaySystem';
 import { playerId, playerName, serverUrl, setLastRoom } from './config';
+import type { Offer } from '../systems/TradeSystem';
 
 export interface PublicRoom {
   roomId: string;
@@ -16,6 +17,14 @@ export interface PublicRoom {
   name: string;
   /** true = room tersimpan yang sedang tidak berjalan (dibuka lagi saat ada yang masuk). */
   sleeping?: boolean;
+}
+
+export interface TradeView {
+  other: { pid: string; name: string };
+  mine: Offer;
+  theirs: Offer;
+  ready: [boolean, boolean];
+  confirm: [boolean, boolean];
 }
 
 export interface RoomSettings {
@@ -168,6 +177,9 @@ export class NetSession implements NetLike {
   muted = new Set<string>();
   history: ChatMsg[] = [];
   notes: NoteMsg[] = [];
+  /** Tukar barang yang sedang berjalan (dari server). */
+  trade: TradeView | null = null;
+  tradeInvite: { pid: string; name: string; at: number } | null = null;
   playerCount = 1;
   down = false;
   /** Posisi awal dari server (dipakai FarmScene saat dibuat). */
@@ -509,6 +521,21 @@ export class NetSession implements NetLike {
       bus.emit(EV.NET_CHAT, m);
     });
     r.onMessage('note', (m: NoteMsg) => this.addNote(String(m.text ?? ''), m.at));
+    r.onMessage('trade', (m: TradeView) => {
+      this.trade = m;
+      this.tradeInvite = null;
+      bus.emit(EV.NET_TRADE);
+    });
+    r.onMessage('tradeInvite', (m: { pid: string; name: string }) => {
+      if (this.muted.has(m.pid)) return;
+      this.tradeInvite = { pid: m.pid, name: String(m.name ?? ''), at: Date.now() };
+      bus.emit(EV.TRADE_INVITE, this.tradeInvite);
+    });
+    r.onMessage('tradeEnd', (m: { msg: string; ok?: boolean }) => {
+      this.trade = null;
+      if (m.msg) bus.emit(EV.TOAST, m.msg);
+      bus.emit(EV.NET_TRADE);
+    });
     r.onMessage('emote', (m: { sid: string; pid: string; e: string }) => {
       if (!this.muted.has(m.pid)) bus.emit(EV.NET_EMOTE, m.sid, m.e);
     });

@@ -16,6 +16,7 @@ import { cook } from '../../src/systems/CookingSystem';
 import { castLine, equipTackle, hookFish, reelFish, upgradeRod, type FishSession } from '../../src/systems/FishingSystem';
 import { DialogRunner } from '../../src/systems/DialogSystem';
 import { CHAT, EMOTE_IDS, RepeatGuard } from '../../src/systems/ChatFilter';
+import { checkOffer, cleanOffer, emptyOffer, executeTrade, offerText, TRADE, type Offer } from '../../src/systems/TradeSystem';
 import { claimQuest, deliver, nearBoard, levelOf } from '../../src/systems/ProgressSystem';
 import { absMinute, buildMachine, collectMachine, craft, startMachine, upgradeTool } from '../../src/systems/CraftSystem';
 import { boatable, buyPost, buyVehicle, cartPut, cartTake, dismount, mount, paint, travel } from '../../src/systems/VehicleSystem';
@@ -62,6 +63,14 @@ function checkPassword(pw: string, stored: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+interface Trade {
+  a: string;
+  b: string;
+  offer: Record<string, Offer>;
+  ready: Record<string, boolean>;
+  confirm: Record<string, boolean>;
+}
+
 interface Live {
   client: Client;
   p: PlayerData;
@@ -106,6 +115,7 @@ export class FarmRoom extends Room {
     emote: { perSec: 1, burst: 4 },
     veh: { perSec: 3, burst: 6 },
     quest: { perSec: 2, burst: 4 },
+    trade: { perSec: 3, burst: 6 },
   });
   /** Pemain yang dikeluarkan pemilik: id -> boleh masuk lagi setelah waktu ini. */
   private kicked = new Map<string, number>();
@@ -155,6 +165,7 @@ export class FarmRoom extends Room {
     this.onMessage('veh', (c, m) => this.onVehicle(c, m));
     this.onMessage('quest', (c, m) => this.onQuest(c, m));
     this.onMessage('lb', (c, m) => this.onLeaderboard(c, m));
+    this.onMessage('trade', (c, m) => this.onTrade(c, m));
     this.onMessage('block', (c, m) => this.onBlock(c, m));
     this.onMessage('mod', (c, m) => this.onMod(c, m));
     this.onMessage('log', (c, m) => this.onLog(c, m));
@@ -244,6 +255,7 @@ export class FarmRoom extends Room {
   onDrop(client: Client) {
     const l = this.live.get(client.sessionId);
     if (l) l.away = true;
+    this.endTrade(client.sessionId, 'Koneksi pemain lain terputus. Tukar barang dibatalkan.');
     if (this.shuttingDown) return;
     // beri waktu 30 detik untuk menyambung ulang (sinyal HP putus, pindah jaringan, dsb.)
     this.allowReconnection(client, 30);
@@ -259,6 +271,8 @@ export class FarmRoom extends Room {
   }
 
   onLeave(client: Client) {
+    this.endTrade(client.sessionId, 'Pemain lain keluar. Tukar barang dibatalkan.');
+    this.invites.delete(client.sessionId);
     const l = this.live.get(client.sessionId);
     this.live.delete(client.sessionId);
     this.limiter.forget(client.sessionId);
@@ -1060,6 +1074,146 @@ export class FarmRoom extends Room {
   }
 
   /** Blokir / buka blokir pemain (disimpan di data pemain). */
+  // ---------- tukar barang (dua arah, dikunci + dikonfirmasi kedua pihak) ----------
+  private trades = new Map<string, Trade>();
+  /** sid target -> ajakan (sid pengajak, waktu). */
+  private invites = new Map<string, { from: string; at: number }>();
+
+  private livePid(pid: unknown): [string, Live] | null {
+    if (typeof pid !== 'string') return null;
+    for (const e of this.live) if (e[1].pid === pid && !e[1].away) return e;
+    return null;
+  }
+
+  private sendTrade(t: Trade) {
+    for (const [me, other] of [[t.a, t.b], [t.b, t.a]]) {
+      const lm = this.live.get(me);
+      const lo = this.live.get(other);
+      if (!lm || !lo) continue;
+      lm.client.send('trade', {
+        other: { pid: lo.pid, name: lo.p.name },
+        mine: t.offer[me],
+        theirs: t.offer[other],
+        ready: [!!t.ready[me], !!t.ready[other]],
+        confirm: [!!t.confirm[me], !!t.confirm[other]],
+      });
+    }
+  }
+
+  private endTrade(sid: string, msgOther: string, msgSelf?: string) {
+    const t = this.trades.get(sid);
+    if (!t) return;
+    this.trades.delete(t.a);
+    this.trades.delete(t.b);
+    const other = t.a === sid ? t.b : t.a;
+    this.live.get(other)?.client.send('tradeEnd', { msg: msgOther });
+    if (msgSelf) this.live.get(sid)?.client.send('tradeEnd', { msg: msgSelf });
+  }
+
+  private onTrade(c: Client, m: { op?: string; pid?: string; offer?: unknown; on?: boolean; rid?: number }) {
+    const reply = (err: string | null) => c.send('res', { rid: m?.rid, err });
+    const l = this.ok(c, 'trade');
+    if (!l) return reply('Terlalu cepat.');
+    const me = c.sessionId;
+    switch (m?.op) {
+      case 'invite': {
+        const t = this.livePid(m.pid);
+        if (!t || t[0] === me) return reply('Pemain tidak ada di room.');
+        const [tsid, tl] = t;
+        if (this.trades.has(me)) return reply('Kamu sedang bertukar barang.');
+        if (this.trades.has(tsid)) return reply(`${tl.p.name} sedang bertukar dengan pemain lain.`);
+        if (tl.p.blocked?.includes(l.pid) || l.p.blocked?.includes(tl.pid)) return reply('Tidak bisa mengajak pemain ini.');
+        const prev = this.invites.get(tsid);
+        if (prev && prev.from !== me && Date.now() - prev.at < TRADE.inviteMs) return reply(`${tl.p.name} sedang punya ajakan lain.`);
+        this.invites.set(tsid, { from: me, at: Date.now() });
+        tl.client.send('tradeInvite', { pid: l.pid, name: l.p.name });
+        return reply(null);
+      }
+      case 'accept':
+      case 'decline': {
+        const inv = this.invites.get(me);
+        const from = inv ? this.live.get(inv.from) : undefined;
+        if (inv && from && from.pid !== m.pid) return reply('Ajakan tidak ditemukan.');
+        if (!inv || !from || Date.now() - inv.at > TRADE.inviteMs) {
+          this.invites.delete(me);
+          return reply('Ajakan sudah kedaluwarsa.');
+        }
+        this.invites.delete(me);
+        if (m.op === 'decline') {
+          from.client.send('tradeEnd', { msg: `${l.p.name} menolak ajakan tukar barang.` });
+          return reply(null);
+        }
+        if (this.trades.has(me) || this.trades.has(inv.from)) return reply('Salah satu pemain sedang bertukar.');
+        const t: Trade = { a: inv.from, b: me, offer: { [inv.from]: emptyOffer(), [me]: emptyOffer() }, ready: {}, confirm: {} };
+        this.trades.set(t.a, t);
+        this.trades.set(t.b, t);
+        reply(null);
+        return this.sendTrade(t);
+      }
+    }
+    const t = this.trades.get(me);
+    if (!t) return reply('Tidak sedang bertukar barang.');
+    const other = t.a === me ? t.b : t.a;
+    const lo = this.live.get(other);
+    if (!lo) {
+      this.endTrade(me, '', 'Pemain lain sudah pergi.');
+      return reply('Pemain lain sudah pergi.');
+    }
+    switch (m.op) {
+      case 'offer': {
+        const o = cleanOffer(m.offer);
+        if (!o) return reply('Tawaran tidak valid.');
+        const err = checkOffer(view(this.world, l.p), o);
+        if (err) return reply(err);
+        t.offer[me] = o;
+        // tawaran berubah: kedua kunci dilepas supaya tidak ada yang tertipu
+        t.ready = {};
+        t.confirm = {};
+        break;
+      }
+      case 'ready':
+        t.ready[me] = !!m.on;
+        t.confirm = {};
+        break;
+      case 'confirm': {
+        if (!t.ready[me] || !t.ready[other]) return reply('Kedua pemain harus mengunci tawaran dulu.');
+        t.confirm[me] = true;
+        if (t.confirm[other]) {
+          const va = view(this.world, this.live.get(t.a)!.p);
+          const vb = view(this.world, this.live.get(t.b)!.p);
+          const err = executeTrade(va, t.offer[t.a], vb, t.offer[t.b]);
+          if (err) {
+            t.ready = {};
+            t.confirm = {};
+            this.sendTrade(t);
+            return reply(err);
+          }
+          const la = this.live.get(t.a)!;
+          const lb = this.live.get(t.b)!;
+          writeBack(va, this.world, la.p);
+          writeBack(vb, this.world, lb.p);
+          this.trades.delete(t.a);
+          this.trades.delete(t.b);
+          this.dirty = true;
+          this.sendMe(la);
+          this.sendMe(lb);
+          const done = `Tukar barang berhasil: ${offerText(t.offer[t.a])} ⇄ ${offerText(t.offer[t.b])}.`;
+          la.client.send('tradeEnd', { msg: done, ok: true });
+          lb.client.send('tradeEnd', { msg: done, ok: true });
+          return reply(null);
+        }
+        break;
+      }
+      case 'cancel':
+        this.endTrade(me, `${l.p.name} membatalkan tukar barang.`);
+        return reply(null);
+      default:
+        return reply('Perintah tidak dikenal.');
+    }
+    this.sendTrade(t);
+    reply(null);
+  }
+
   private onBlock(c: Client, m: { pid?: string; on?: boolean; rid?: number }) {
     const reply = (err: string | null) => c.send('res', { rid: m?.rid, err });
     const l = this.ok(c, 'mod');

@@ -62,6 +62,9 @@ export const EV = {
   NET_CHAT: 'net-chat', // (ChatMsg) chat / bisikan
   NET_NOTE: 'net-note', // (NoteMsg) notifikasi non-chat
   NET_EMOTE: 'net-emote', // (sid, emoteId)
+  NET_TRADE: 'net-trade', // keadaan tukar barang berubah
+  TRADE_INVITE: 'trade-invite', // ({pid,name}) ajakan tukar barang masuk
+  OPEN_TRADE: 'open-trade', // panel tukar barang
   NET_STATUS: 'net-status', // ('drop' | 'ok' | 'lost', pesan?)
   NET_WILD: 'net-wild', // batu urat / tanaman liar berubah
   FISH_GAME: 'fish-game', // (Minigame | null) tampilkan/sembunyikan minigame memancing

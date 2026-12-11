@@ -104,6 +104,7 @@ export class PauseMenu implements Modal {
     if (net) {
       items.push({ label: `Room: ${net.code}`, right: net.isPrivate ? 'privat' : 'publik', onSelect: () => bus.emit(EV.TOAST, `Bagikan kode ${net.code} ke teman supaya bisa bergabung.`) });
       items.push({ label: 'Pemain di room', right: `${net.others.length}`, onSelect: () => this.go({ kind: 'people' }) });
+      if (net.trade || net.tradeInvite) items.push({ label: 'Tukar barang', right: net.trade ? 'berjalan' : 'ajakan', onSelect: () => bus.emit(EV.OPEN_TRADE) });
       items.push({ label: 'Notifikasi & kejadian', onSelect: () => void this.showLog() });
       if (net.settings.leaderboard !== false) items.push({ label: 'Papan peringkat', onSelect: () => bus.emit(EV.OPEN_LEADERBOARD) });
       items.push({
@@ -198,6 +199,13 @@ export class PauseMenu implements Modal {
         onSelect: () => {
           this.onClose();
           bus.emit(EV.OPEN_CHAT, o.pid);
+        },
+      },
+      {
+        label: 'Ajak tukar barang',
+        enabled: !blocked,
+        onSelect: async () => {
+          if (await this.call('trade', { op: 'invite', pid: o.pid })) bus.emit(EV.TOAST, `Ajakan dikirim ke ${o.name}. Menunggu jawaban...`);
         },
       },
       {

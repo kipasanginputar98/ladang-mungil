@@ -31,6 +31,7 @@ import { TravelPanel } from '../ui/TravelPanel';
 import { QuestPanel } from '../ui/QuestPanel';
 import type { Minigame } from '../systems/FishMinigame';
 import { LeaderboardPanel } from '../ui/LeaderboardPanel';
+import { TradePanel } from '../ui/TradePanel';
 
 export class UIScene extends Phaser.Scene {
   private s = 2;
@@ -144,6 +145,22 @@ export class UIScene extends Phaser.Scene {
       this.closeModalSilently();
       this.open('quest', new LeaderboardPanel(this, this.area, () => this.close()));
       this.reopen = () => bus.emit(EV.OPEN_LEADERBOARD);
+    });
+    on(EV.OPEN_TRADE, () => {
+      this.closeModalSilently();
+      this.open('trade', new TradePanel(this, this.area, () => this.close()));
+      this.reopen = () => bus.emit(EV.OPEN_TRADE);
+    });
+    on(EV.TRADE_INVITE, (inv: { name: string }) => {
+      if (!ctx.modal || ctx.modal === 'pause') bus.emit(EV.OPEN_TRADE);
+      else this.toast(`${inv.name} mengajakmu tukar barang. Buka Menu > Tukar barang.`, 3000);
+    });
+    on(EV.NET_TRADE, () => {
+      const open = this.modal instanceof TradePanel;
+      if (open) {
+        if (!ctx.net?.trade && !ctx.net?.tradeInvite) this.close();
+        else (this.modal as TradePanel).refresh();
+      } else if (ctx.net?.trade && (!ctx.modal || ctx.modal === 'pause')) bus.emit(EV.OPEN_TRADE);
     });
     on(EV.OPEN_TRAVEL, (from: { x: number; y: number }) => {
       this.closeModalSilently();

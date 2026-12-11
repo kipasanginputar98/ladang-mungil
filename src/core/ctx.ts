@@ -1,3 +1,4 @@
+import type { TradeView } from '../net/NetSession';
 // Konteks global game: state aktif + sistem yang dipakai bersama oleh semua scene.
 import { InputSystem } from '../systems/InputSystem';
 import { AudioSystem } from '../systems/AudioSystem';
@@ -42,6 +43,9 @@ export interface NetLike {
   /** Riwayat chat & log notifikasi (non-chat) sesi ini, terbaru di akhir. */
   readonly history: ChatMsg[];
   readonly notes: NoteMsg[];
+  /** Tukar barang yang sedang berjalan & ajakan yang masuk. */
+  trade: TradeView | null;
+  tradeInvite: { pid: string; name: string; at: number } | null;
   /** Kirim chat ke semua, atau bisikan kalau `to` = id publik pemain. */
   chat(text: string, to?: string | null): void;
   emote(id: string): void;
@@ -80,7 +84,7 @@ export interface PublicHouse {
   visit: boolean;
 }
 
-export type ModalName = 'dialog' | 'shop' | 'bag' | 'pause' | 'sleep' | 'book' | 'house' | 'vehicle' | 'travel' | 'quest' | null;
+export type ModalName = 'dialog' | 'shop' | 'bag' | 'pause' | 'sleep' | 'book' | 'house' | 'vehicle' | 'travel' | 'quest' | 'trade' | null;
 
 export const ctx = {
   state: newGameState() as GameState,
