@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { PixelCanvas, rng, SheetBuilder } from './PixelCanvas';
 import { P } from './palette';
-import { ANIMALS, CROPS, FORAGE, MINING, type AnimalDef, type CropDef, type ForageDef, type OreDef } from '../data';
+import { ANIMALS, CROPS, FISH, FISHING, FORAGE, MINING, type AnimalDef, type CropDef, type FishDef, type ForageDef, type OreDef } from '../data';
 import { TILE, TILE_COUNT } from '../config';
 
 type Facing = 'down' | 'up' | 'left' | 'right';
@@ -615,6 +615,70 @@ function iconPickaxe(): PixelCanvas {
   pc.outline(P.outline);
   return pc;
 }
+function iconRod(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  for (let i = 0; i < 12; i++) pc.set(2 + i, 14 - i, i < 4 ? P.woodDark : P.woodLight);
+  pc.rect(3, 11, 2, 2, '#5a5a66');
+  for (let y = 3; y < 12; y++) pc.set(13, y, '#e6e9ef');
+  pc.rect(12, 12, 3, 2, '#e05050').set(13, 12, '#ffffff');
+  pc.outline(P.outline);
+  return pc;
+}
+function iconFish(f: FishDef): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  if (f.id === 'cumi') {
+    pc.rect(6, 2, 4, 8, f.color).rect(5, 4, 6, 4, f.color).set(7, 6, P.outline).set(8, 6, P.outline);
+    for (let i = 0; i < 4; i++) pc.rect(5 + i * 1.4, 10, 1, 4 - (i % 2), f.fin);
+  } else if (f.id === 'belut' || f.id === 'sidat') {
+    for (let i = 0; i < 12; i++) pc.rect(2 + i, 7 + Math.round(Math.sin(i * 0.8) * 2), 2, 3, f.color);
+    pc.set(13, 7, P.outline);
+  } else {
+    const long = f.size[1] >= 150;
+    pc.disc(7, 8, long ? 3.5 : 4.5, f.color).rect(3, 6, 8, 5, f.color);
+    pc.rect(11, 6, 1, 5, f.color).rect(12, 5, 2, 7, f.fin).rect(14, 4, 1, 2, f.fin).rect(14, 10, 1, 2, f.fin);
+    pc.rect(5, 4, 3, 2, f.fin).rect(5, 11, 2, 1, f.fin);
+    pc.set(4, 7, '#ffffff').set(4, 8, P.outline);
+    if (long) pc.rect(0, 7, 3, 1, f.fin);
+    pc.rect(6, 9, 4, 1, '#ffffff44');
+  }
+  pc.outline(P.outline);
+  return pc;
+}
+function iconBait(i: number): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  const c = ['#d07a8a', '#f0a070', '#b070f0'][i] ?? '#d07a8a';
+  pc.rect(4, 6, 8, 7, '#a07850').rect(4, 6, 8, 1, '#c09a70').rect(5, 4, 6, 2, '#7a5a3a');
+  pc.disc(8, 9, 2, c).set(7, 8, '#ffffff');
+  pc.outline(P.outline);
+  return pc;
+}
+function iconBobber(i: number): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  const top = ['#e05050', '#4a4a5a', '#e8b83a'][i] ?? '#e05050';
+  pc.rect(7, 2, 2, 3, '#e6e9ef').disc(8, 8, 4, '#ffffff').rect(4, 5, 9, 4, top).disc(8, 6, 3, top);
+  pc.rect(7, 12, 2, 2, '#5a5a66');
+  pc.outline(P.outline);
+  return pc;
+}
+function iconJunk(i: number): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  if (i === 0) pc.rect(5, 4, 6, 9, '#9aa0a8').rect(5, 4, 6, 1, '#c8ccd2').rect(5, 8, 6, 2, '#c05a4a');
+  else for (let k = 0; k < 10; k++) pc.set(3 + k, 12 - Math.floor(k * 0.8), '#6a5030').set(4 + k, 12 - Math.floor(k * 0.8), '#4a3820');
+  pc.outline(P.outline);
+  return pc;
+}
+function bobberFrame(): PixelCanvas {
+  const pc = new PixelCanvas(8, 8);
+  pc.disc(4, 5, 2.5, '#ffffff').rect(2, 2, 5, 3, '#e05050').set(4, 0, '#e6e9ef').set(4, 1, '#e6e9ef');
+  pc.outline(P.outline);
+  return pc;
+}
+function exclaimFrame(): PixelCanvas {
+  const pc = new PixelCanvas(8, 12);
+  pc.rect(3, 0, 3, 7, '#ffe14a').rect(3, 9, 3, 3, '#ffe14a');
+  pc.outline(P.outline);
+  return pc;
+}
 function forageSprite(f: ForageDef): PixelCanvas {
   const pc = new PixelCanvas(16, 16);
   if (f.id === 'jamur') {
@@ -675,7 +739,7 @@ export function generateTextures(scene: Phaser.Scene): void {
   grassTile(1).drawTo(grass.getContext('2d')!, 0, 0);
   tex.addCanvas('grass', grass);
 
-  const sheet = new SheetBuilder(512, 512);
+  const sheet = new SheetBuilder(1024, 1024);
   const chars: [string, CharPalette][] = [['player', PLAYER_PAL], ['npc', NPC_PAL], ...SKIN_PALS.map((p, i): [string, CharPalette] => [`player${i + 1}`, p])];
   for (const [prefix, pal] of chars)
     for (const f of FACINGS) for (let i = 0; i < 3; i++) sheet.add(`${prefix}_${f}_${i}`, character(pal, f, i));
@@ -710,6 +774,13 @@ export function generateTextures(scene: Phaser.Scene): void {
     sheet.add(`wild_${f.id}`, forageSprite(f));
     sheet.add(`icon_wild_${f.id}`, forageSprite(f));
   }
+  sheet.add('icon_rod', iconRod());
+  for (const f of FISH) sheet.add(`icon_fish_${f.id}`, iconFish(f));
+  FISHING.baits.forEach((b, i) => sheet.add(`icon_bait_${b.id}`, iconBait(i)));
+  FISHING.bobbers.forEach((b, i) => sheet.add(`icon_bobber_${b.id}`, iconBobber(i)));
+  FISHING.junk.forEach((j, i) => sheet.add(`icon_junk_${j.id}`, iconJunk(i)));
+  sheet.add('bobber', bobberFrame());
+  sheet.add('exclaim', exclaimFrame());
   sheet.add('slot', slotFrame(false));
   sheet.add('slot_sel', slotFrame(true));
   sheet.add('cursor', cursorFrame());

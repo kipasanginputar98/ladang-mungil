@@ -1,9 +1,36 @@
 {
   "_doc": "Item alat. Benih (seed_<id>) dan hasil panen (crop_<id>) dibuat otomatis dari crops.json.",
   "tools": [
-    { "id": "hoe", "name": "Cangkul", "desc": "Gemburkan tanah ladang.", "energy": 2 },
-    { "id": "can", "name": "Penyiram", "desc": "Siram tanah. Isi ulang di kolam.", "energy": 1, "capacity": 20 },
-    { "id": "basket", "name": "Keranjang", "desc": "Panen tanaman matang di sekitar (3x3).", "energy": 0 },
-    { "id": "pickaxe", "name": "Beliung", "desc": "Pecahkan batu di gua (ujung kanan bawah peta).", "energy": 2 }
+    {
+      "id": "hoe",
+      "name": "Cangkul",
+      "desc": "Gemburkan tanah ladang.",
+      "energy": 2
+    },
+    {
+      "id": "can",
+      "name": "Penyiram",
+      "desc": "Siram tanah. Isi ulang di kolam.",
+      "energy": 1,
+      "capacity": 20
+    },
+    {
+      "id": "basket",
+      "name": "Keranjang",
+      "desc": "Panen tanaman matang di sekitar (3x3).",
+      "energy": 0
+    },
+    {
+      "id": "pickaxe",
+      "name": "Beliung",
+      "desc": "Pecahkan batu di gua (ujung kanan bawah peta).",
+      "energy": 2
+    },
+    {
+      "id": "rod",
+      "name": "Joran",
+      "desc": "Hadap ke air (danau, sungai, laut) lalu lempar. Tahan untuk menjaga bilah di ikan.",
+      "energy": 3
+    }
   ]
 }

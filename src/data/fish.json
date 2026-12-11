@@ -1,0 +1,28 @@
+{
+  "_doc": "Ikan. habitat: danau/sungai/laut/lautdalam. seasons/weather/time kosong = kapan saja. weather: cerah/hujan/badai. time: pagi (06-11), siang (11-17), sore (17-20), malam (20-02). diff 1-10 = kesulitan minigame. move: tenang/lincah/melesat/tenggelam. size = panjang cm [min, max].",
+  "fish": [
+    { "id": "mujair", "name": "Mujair", "price": 30, "rarity": "umum", "size": [10, 25], "habitat": ["danau", "sungai"], "diff": 2, "move": "tenang", "color": "#8a9a6a", "fin": "#c0a060" },
+    { "id": "nila", "name": "Nila", "price": 40, "rarity": "umum", "size": [15, 35], "habitat": ["danau"], "diff": 3, "move": "tenang", "color": "#9aa6b0", "fin": "#d06a6a" },
+    { "id": "lele", "name": "Lele", "price": 55, "rarity": "umum", "size": [20, 50], "habitat": ["danau", "sungai"], "time": ["sore", "malam"], "diff": 3, "move": "tenggelam", "color": "#5a5a52", "fin": "#3c3c36" },
+    { "id": "ikanmas", "name": "Ikan Mas", "price": 70, "rarity": "umum", "size": [20, 45], "habitat": ["danau"], "seasons": ["semi", "gugur"], "diff": 4, "move": "tenang", "color": "#e8a030", "fin": "#f0d070" },
+    { "id": "gurame", "name": "Gurame", "price": 90, "rarity": "jarang", "size": [25, 55], "habitat": ["danau"], "seasons": ["semi", "panas"], "diff": 5, "move": "lincah", "color": "#b0a080", "fin": "#7a6a50" },
+    { "id": "belut", "name": "Belut", "price": 80, "rarity": "jarang", "size": [30, 70], "habitat": ["danau", "sungai"], "weather": ["hujan", "badai"], "time": ["malam"], "diff": 6, "move": "lincah", "color": "#7a5a30", "fin": "#5a4020" },
+    { "id": "arwana", "name": "Arwana Emas", "price": 600, "rarity": "legenda", "size": [50, 90], "habitat": ["danau"], "seasons": ["panas"], "time": ["malam"], "diff": 9, "move": "melesat", "color": "#f0c040", "fin": "#d04030" },
+    { "id": "wader", "name": "Wader", "price": 25, "rarity": "umum", "size": [5, 12], "habitat": ["sungai"], "diff": 2, "move": "lincah", "color": "#c8d0d8", "fin": "#8090a0" },
+    { "id": "baung", "name": "Baung", "price": 65, "rarity": "umum", "size": [25, 50], "habitat": ["sungai"], "time": ["sore", "malam"], "diff": 4, "move": "tenggelam", "color": "#8a7a60", "fin": "#5a4a38" },
+    { "id": "patin", "name": "Patin", "price": 85, "rarity": "jarang", "size": [40, 90], "habitat": ["sungai"], "seasons": ["gugur", "dingin"], "diff": 5, "move": "tenang", "color": "#b8c0c8", "fin": "#708090" },
+    { "id": "sidat", "name": "Sidat", "price": 150, "rarity": "langka", "size": [40, 100], "habitat": ["sungai"], "weather": ["hujan", "badai"], "time": ["malam"], "diff": 7, "move": "lincah", "color": "#4a5a40", "fin": "#2c3a26" },
+    { "id": "dewa", "name": "Ikan Dewa", "price": 350, "rarity": "langka", "size": [40, 80], "habitat": ["sungai"], "seasons": ["semi"], "time": ["pagi"], "diff": 8, "move": "melesat", "color": "#9ab0c0", "fin": "#e0c060" },
+    { "id": "teri", "name": "Teri", "price": 15, "rarity": "umum", "size": [4, 8], "habitat": ["laut"], "diff": 1, "move": "lincah", "color": "#d0d8e0", "fin": "#a0b0c0" },
+    { "id": "kembung", "name": "Kembung", "price": 45, "rarity": "umum", "size": [15, 30], "habitat": ["laut"], "diff": 3, "move": "tenang", "color": "#6a8ab0", "fin": "#c0d0e0" },
+    { "id": "baronang", "name": "Baronang", "price": 70, "rarity": "umum", "size": [20, 40], "habitat": ["laut"], "diff": 4, "move": "lincah", "color": "#a09060", "fin": "#d0c080" },
+    { "id": "kakap", "name": "Kakap Merah", "price": 120, "rarity": "jarang", "size": [30, 70], "habitat": ["laut"], "time": ["pagi", "sore"], "diff": 5, "move": "tenang", "color": "#d05a4a", "fin": "#f09080" },
+    { "id": "cumi", "name": "Cumi-cumi", "price": 95, "rarity": "jarang", "size": [15, 35], "habitat": ["laut"], "time": ["malam"], "diff": 5, "move": "tenggelam", "color": "#e0c8d0", "fin": "#b090a0" },
+    { "id": "kerapu", "name": "Kerapu", "price": 160, "rarity": "langka", "size": [40, 90], "habitat": ["laut"], "weather": ["hujan", "badai"], "diff": 7, "move": "tenggelam", "color": "#8a6a4a", "fin": "#c0905a" },
+    { "id": "tongkol", "name": "Tongkol", "price": 110, "rarity": "umum", "size": [35, 70], "habitat": ["lautdalam"], "diff": 5, "move": "lincah", "color": "#3a5a8a", "fin": "#a0b8d0" },
+    { "id": "cakalang", "name": "Cakalang", "price": 140, "rarity": "jarang", "size": [40, 80], "habitat": ["lautdalam"], "seasons": ["dingin", "semi"], "diff": 6, "move": "melesat", "color": "#2a4a7a", "fin": "#7090b0" },
+    { "id": "tuna", "name": "Tuna Sirip Kuning", "price": 260, "rarity": "jarang", "size": [80, 180], "habitat": ["lautdalam"], "seasons": ["panas", "gugur"], "diff": 7, "move": "melesat", "color": "#2a3a5a", "fin": "#f0d040" },
+    { "id": "lentera", "name": "Ikan Lentera", "price": 420, "rarity": "langka", "size": [10, 25], "habitat": ["lautdalam"], "time": ["malam"], "diff": 8, "move": "lincah", "color": "#2a2a4a", "fin": "#80f0ff" },
+    { "id": "marlin", "name": "Marlin Biru", "price": 900, "rarity": "legenda", "size": [150, 300], "habitat": ["lautdalam"], "seasons": ["panas"], "time": ["siang"], "diff": 10, "move": "melesat", "color": "#2a5aa0", "fin": "#a0c8f0" }
+  ]
+}

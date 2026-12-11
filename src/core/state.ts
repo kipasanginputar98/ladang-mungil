@@ -56,6 +56,17 @@ export interface PenState {
   feed: number; // isi palung (porsi pakan)
 }
 
+export interface FishingState {
+  /** Level joran (1-4). */
+  rod: number;
+  /** Umpan terpasang (id di fishing.json baits), dipakai 1 tiap lempar selama masih ada di tas. */
+  bait: string | null;
+  /** Pelampung terpasang (tidak habis). */
+  bobber: string | null;
+  /** Buku koleksi: id ikan -> jumlah tertangkap & ukuran terbesar (cm). */
+  book: Record<string, { n: number; max: number }>;
+}
+
 export interface GameState {
   day: number; // 1..daysPerSeason
   season: number; // 0..3
@@ -88,6 +99,15 @@ export interface GameState {
   forage?: ForageState;
   /** Mode online: item pertahanan kebun milik pemain ini. */
   defense?: Partial<Record<'scarecrow' | 'fence' | 'dog', boolean>>;
+  /** Benih acak untuk cuaca (offline: per save; online: per room). */
+  seed?: number;
+  fishing?: FishingState;
+  /** Jumlah terjual hari ini per item (untuk batas jual harian barang tertentu). */
+  dailySold?: { day: string; counts: Record<string, number> };
+}
+
+export function newFishing(): FishingState {
+  return { rod: 1, bait: null, bobber: null, book: {} };
 }
 
 export function newGameState(): GameState {
@@ -115,6 +135,8 @@ export function newGameState(): GameState {
     stats: { harvested: 0, earned: 0 },
     animals: [],
     pen: { level: 0, feed: 0 },
+    seed: Math.floor(Math.random() * 1e9),
+    fishing: newFishing(),
   };
 }
 

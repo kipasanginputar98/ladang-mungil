@@ -4,7 +4,7 @@ import { ITEMS, MAP, REGIONS } from '../data';
 import type { GameState } from '../core/state';
 import { getPlot, harvest, isField, isRipe, plant, till, water } from './FarmSystem';
 import { removeAt, selectedSlot } from './InventorySystem';
-import { ship } from './EconomySystem';
+import { ship, SHIPPABLE } from './EconomySystem';
 import { fillTrough, interactAnimal, type AnimalInteract } from './AnimalSystem';
 import { fieldDenied, myRegion, ownerName, regionAtBin, regionAtField, regionAtHouse, regionAtPen } from './RegionSystem';
 import { mineHit, spotAt, type Rand } from './MiningSystem';
@@ -31,6 +31,7 @@ export type Outcome =
   | { t: 'forage'; x: number; y: number; item: string; msg: string }
   | { t: 'eat'; item: string; msg: string }
   | { t: 'steal'; x: number; y: number; item: string; msg: string }
+  | { t: 'fish'; ev: 'cast' | 'catch' | 'lost'; item?: string }
   | { t: 'fail'; msg: string }
   | { t: 'toast'; msg: string }
   | { t: 'none' };
@@ -95,7 +96,7 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
     const sel = selectedSlot(s);
     const kind = sel ? ITEMS[sel.id]?.kind : null;
     const msg = ship(s, s.selected);
-    return { t: 'ship', ok: kind === 'crop' || kind === 'product' || kind === 'ore' || kind === 'forage', msg };
+    return { t: 'ship', ok: !!kind && SHIPPABLE.includes(kind) && !msg.startsWith('Batas'), msg };
   }
   if (isTrough(tx, ty)) {
     const owner = regionAtPen(tx, ty);

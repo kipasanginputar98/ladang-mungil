@@ -5,24 +5,77 @@
   "realMsPerGameMinute": 700,
   "daysPerSeason": 10,
   "seasons": [
-    { "id": "semi", "name": "Semi" },
-    { "id": "panas", "name": "Panas" },
-    { "id": "gugur", "name": "Gugur" },
-    { "id": "dingin", "name": "Dingin" }
+    {
+      "id": "semi",
+      "name": "Semi"
+    },
+    {
+      "id": "panas",
+      "name": "Panas"
+    },
+    {
+      "id": "gugur",
+      "name": "Gugur"
+    },
+    {
+      "id": "dingin",
+      "name": "Dingin"
+    }
   ],
   "maxEnergy": 100,
   "faintEnergyRatio": 0.5,
   "startGold": 150,
   "playerSpeed": 64,
   "startInventory": [
-    { "id": "hoe", "qty": 1 },
-    { "id": "can", "qty": 1 },
-    { "id": "basket", "qty": 1 },
-    { "id": "seed_lobak", "qty": 8 },
-    { "id": "seed_tomat", "qty": 3 },
-    { "id": "pickaxe", "qty": 1 }
+    {
+      "id": "hoe",
+      "qty": 1
+    },
+    {
+      "id": "can",
+      "qty": 1
+    },
+    {
+      "id": "basket",
+      "qty": 1
+    },
+    {
+      "id": "seed_lobak",
+      "qty": 8
+    },
+    {
+      "id": "seed_tomat",
+      "qty": 3
+    },
+    {
+      "id": "pickaxe",
+      "qty": 1
+    },
+    {
+      "id": "rod",
+      "qty": 1
+    }
   ],
   "hotbarSize": 9,
   "bagSize": 18,
-  "maxStack": 99
+  "maxStack": 99,
+  "weather": {
+    "_doc": "Peluang cuaca per musim (sisanya cerah). Hujan menyiram ladang otomatis.",
+    "semi": {
+      "hujan": 0.28,
+      "badai": 0.04
+    },
+    "panas": {
+      "hujan": 0.14,
+      "badai": 0.1
+    },
+    "gugur": {
+      "hujan": 0.32,
+      "badai": 0.08
+    },
+    "dingin": {
+      "hujan": 0.2,
+      "badai": 0.03
+    }
+  }
 }

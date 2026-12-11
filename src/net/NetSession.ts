@@ -4,7 +4,7 @@
 import { Client, type Room } from '@colyseus/sdk';
 import { ctx, type NetLike, type RemoteInfo } from '../core/ctx';
 import { bus, EV } from '../core/events';
-import type { AnimalState, ForageState, GameState, MineState, PenState, Plot, Slot } from '../core/state';
+import type { AnimalState, FishingState, ForageState, GameState, MineState, PenState, Plot, Slot } from '../core/state';
 import type { DaySummary } from '../systems/DaySystem';
 import { playerId, playerName, serverUrl, setLastRoom } from './config';
 
@@ -36,6 +36,7 @@ interface WorldMsg {
   settings: RoomSettings;
   defenses: Record<string, Defense>;
   forage: ForageState;
+  seed: number;
 }
 
 interface MeMsg {
@@ -55,6 +56,8 @@ interface MeMsg {
   defense: Defense;
   pickaxe: number;
   mine: MineState;
+  fishing: FishingState;
+  dailySold?: { day: string; counts: Record<string, number> };
 }
 
 export interface Pos {
@@ -243,6 +246,7 @@ export class NetSession implements NetLike {
     this.settings = w.settings;
     this.defenses = w.defenses ?? {};
     s.forage = w.forage;
+    s.seed = w.seed;
   }
 
   private applyMe(me: MeMsg): void {
@@ -262,6 +266,8 @@ export class NetSession implements NetLike {
     s.defense = me.defense;
     s.pickaxe = me.pickaxe;
     s.mine = me.mine;
+    s.fishing = me.fishing;
+    s.dailySold = me.dailySold;
     bus.emit(EV.NET_WILD);
   }
 

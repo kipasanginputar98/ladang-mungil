@@ -1,8 +1,10 @@
 // Data dunia room (ladang, waktu, pengaturan) + data per pemain (kavling, kandang, tas, uang),
 // dan jembatan ke logika game client (GameState "pandangan pemain").
 import { BALANCE, REGIONS, SEASONS } from '../../src/data';
-import { newGameState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing } from '../../src/core/state';
+import { newFishing, newGameState, type FishingState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing } from '../../src/core/state';
 import { refreshMine } from '../../src/systems/MiningSystem';
+import { giveTool } from '../../src/systems/SaveSystem';
+import { rainWater } from '../../src/systems/WeatherSystem';
 import { refreshForage } from '../../src/systems/ForageSystem';
 import { advanceDay } from '../../src/systems/TimeSystem';
 import { overnight } from '../../src/systems/FarmSystem';
@@ -59,6 +61,8 @@ export interface PlayerData {
   /** Level beliung dan batu urat di gua (tambang per pemain). */
   pickaxe: number;
   mine?: MineState;
+  fishing: FishingState;
+  dailySold?: { day: string; counts: Record<string, number> };
 }
 
 export interface LogEntry {
@@ -96,6 +100,8 @@ export interface WorldData {
   log: LogEntry[];
   /** Tanaman liar bersama (siapa cepat dia dapat). */
   forage?: ForageState;
+  /** Benih cuaca room. */
+  seed: number;
 }
 
 export function defaultSettings(isPrivate: boolean): RoomSettings {
@@ -122,6 +128,7 @@ export function newWorld(code: string, name: string, isPrivate: boolean, maxClie
     plots: {},
     players: {},
     log: [],
+    seed: Math.floor(Math.random() * 1e9),
   };
 }
 
@@ -181,7 +188,13 @@ export function migrateWorld(raw: Record<string, unknown>): WorldData {
       }
     }
     p.theft = freshLog(dayKey(w), p.theft);
+    if (!p.fishing) {
+      // fitur memancing baru: beri joran
+      p.fishing = newFishing();
+      p.inventory = giveTool(p.inventory, 'rod') as (Slot | null)[];
+    }
   }
+  w.seed ??= Math.floor(Math.random() * 1e9);
   // tanaman yang sudah matang sebelum fitur masa panen ada: tandai sekarang
   const now = Date.now();
   for (const pl of Object.values(w.plots)) if (pl.crop) markRipe(pl.crop, now);
@@ -231,6 +244,7 @@ export function newPlayer(id: string, name: string, skin: number, region: string
     defense: {},
     theft: { day: '', byOwner: {}, lost: 0, lastStealAt: 0 },
     pickaxe: 1,
+    fishing: newFishing(),
   };
 }
 
@@ -279,6 +293,9 @@ export function view(w: WorldData, p: PlayerData): GameState {
     pickaxe: p.pickaxe,
     mine: p.mine,
     forage: w.forage,
+    seed: w.seed,
+    fishing: p.fishing,
+    dailySold: p.dailySold,
   };
 }
 
@@ -297,6 +314,8 @@ export function writeBack(v: GameState, w: WorldData, p: PlayerData): void {
   p.pen = v.pen;
   p.pickaxe = v.pickaxe ?? p.pickaxe;
   p.mine = v.mine;
+  if (v.fishing) p.fishing = v.fishing;
+  p.dailySold = v.dailySold;
   if (v.forage) w.forage = v.forage;
   w.plots = v.plots;
 }
@@ -320,6 +339,8 @@ export function privateData(p: PlayerData) {
     defense: p.defense,
     pickaxe: p.pickaxe,
     mine: p.mine,
+    fishing: p.fishing,
+    dailySold: p.dailySold,
   };
 }
 
@@ -351,6 +372,7 @@ export function publicWorld(w: WorldData) {
     season: w.season,
     year: w.year,
     minute: w.minute,
+    seed: w.seed,
     plots: w.plots,
     forage: w.forage,
     owners: owners(w),
@@ -399,6 +421,8 @@ export function endWorldDay(w: WorldData, fainted: Set<string>, lenient = false)
   w.year = tv.year;
   w.minute = tv.minute;
   const grown = overnight(tv);
+  tv.seed = w.seed;
+  rainWater(tv); // hujan pagi ini menyiram ladang
   w.plots = tv.plots;
   // masa panen online: tanaman matang menua (kualitas turun / layu), yang baru matang ditandai
   // (hari susulan saat room kosong tidak menuakan tanaman matang: kerusakan maksimal satu hari)

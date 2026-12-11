@@ -169,8 +169,8 @@ for (let y = SAND; y < H; y++) {
 }
 // dermaga kayu menjorok ke laut
 const docks = [
-  { x: 9, y: SEA, h: 4 },
-  { x: 30, y: SEA, h: 4 },
+  { x: 9, y: SEA, h: 3 },
+  { x: 30, y: SEA, h: 3 },
 ];
 for (const d of docks) for (let y = d.y; y < d.y + d.h; y++) set(d.x, y, 'b');
 

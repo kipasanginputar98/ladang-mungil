@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { ctx } from '../core/ctx';
 import { bus, EV } from '../core/events';
 import { saveGame } from '../systems/SaveSystem';
+import { FISH } from '../data';
 import { recoveryCode } from '../net/config';
 import { domForm, domList } from './DomForm';
 import { fpsVisible, toggleFps } from './display';
@@ -68,6 +69,8 @@ export class PauseMenu implements Modal {
     if (this.page.kind === 'player') return this.playerItems(this.page);
     const net = ctx.net;
     const items: ListItem[] = [{ label: 'Lanjut main', onSelect: () => this.onClose() }];
+    const book = ctx.state.fishing?.book ?? {};
+    items.push({ label: 'Buku ikan', right: `${FISH.filter((f) => book[f.id]?.n).length}/${FISH.length}`, onSelect: () => bus.emit(EV.OPEN_FISHBOOK) });
     if (net) {
       items.push({ label: `Room: ${net.code}`, right: net.isPrivate ? 'privat' : 'publik', onSelect: () => bus.emit(EV.TOAST, `Bagikan kode ${net.code} ke teman supaya bisa bergabung.`) });
       items.push({ label: 'Catatan kejadian', onSelect: () => void this.showLog() });

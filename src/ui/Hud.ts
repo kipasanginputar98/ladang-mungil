@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { ctx } from '../core/ctx';
 import { clockText, seasonName } from '../systems/TimeSystem';
+import { WEATHER_NAME, weatherOf } from '../systems/WeatherSystem';
 import { hex, P } from '../art/palette';
 import { panel, text } from './widgets';
 
@@ -10,6 +11,7 @@ export class Hud {
   private dayText: Phaser.GameObjects.Text;
   private clock: Phaser.GameObjects.Text;
   private gold: Phaser.GameObjects.Text;
+  private wx: Phaser.GameObjects.Text;
   private bar: Phaser.GameObjects.Graphics;
   private lastMinute = -1;
   readonly height: number;
@@ -28,8 +30,9 @@ export class Hud {
     this.clock = text(scene, w - 5 * s, 4 * s, '', s, { color: '#cfe8ff' }).setOrigin(1, 0);
     const coin = scene.add.circle(9 * s, 18 * s, 3 * s, hex(P.gold)).setStrokeStyle(s, 0x8a6a10);
     this.gold = text(scene, 15 * s, 18 * s, '', s, { color: '#f7c948' }).setOrigin(0, 0.5);
+    this.wx = text(scene, w - 5 * s, 18 * s, '', s, { size: 0.75, color: '#bfe0ff' }).setOrigin(1, 0.5);
     this.bar = scene.add.graphics();
-    this.container.add([this.dayText, this.clock, coin, this.gold, this.bar]);
+    this.container.add([this.dayText, this.clock, coin, this.gold, this.wx, this.bar]);
     this.refresh();
   }
 
@@ -39,6 +42,8 @@ export class Hud {
     this.dayText.setText(`${seasonName(st)} H${st.day}`);
     this.clock.setText(clockText(st));
     this.gold.setText(`${st.gold}G`);
+    const wx = weatherOf(st);
+    this.wx.setText(WEATHER_NAME[wx]).setColor(wx === 'cerah' ? '#ffe9a0' : wx === 'hujan' ? '#bfe0ff' : '#c9b8ff');
     const bw = 68 * s;
     const ratio = Math.max(0, st.energy / st.maxEnergy);
     const g = this.bar.clear();

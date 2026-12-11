@@ -5,6 +5,7 @@ import { bus, EV } from '../core/events';
 import { NPC } from '../data';
 import { DialogRunner } from '../systems/DialogSystem';
 import { daylight } from '../systems/TimeSystem';
+import { WEATHER_NAME, weatherOf } from '../systems/WeatherSystem';
 import type { DaySummary } from '../systems/DaySystem';
 import { Hud } from '../ui/Hud';
 import { Hotbar } from '../ui/Hotbar';
@@ -17,6 +18,9 @@ import type { Area, Modal } from '../ui/Modal';
 import { isTouchDevice, safeArea, uiScale } from '../ui/layout';
 import { button, text } from '../ui/widgets';
 import { chatInput, domFormOpen } from '../ui/DomForm';
+import { FishingOverlay } from '../ui/FishingOverlay';
+import { FishBook } from '../ui/FishBook';
+import type { Minigame } from '../systems/FishMinigame';
 
 export class UIScene extends Phaser.Scene {
   private s = 2;
@@ -36,6 +40,7 @@ export class UIScene extends Phaser.Scene {
   private chatY = 0;
   private netBanner?: Phaser.GameObjects.Text;
   private sleepBox: DialogBox | null = null;
+  private fishUi: FishingOverlay | null = null;
 
   constructor() {
     super('UI');
@@ -64,7 +69,19 @@ export class UIScene extends Phaser.Scene {
     on(EV.OPEN_BAG, () => this.open('bag', new BagPanel(this, this.area, () => this.close())));
     on(EV.OPEN_PAUSE, () => this.open('pause', new PauseMenu(this, this.area, () => this.close())));
     on(EV.OPEN_SLEEP, () => this.openSleep());
+    on(EV.OPEN_FISHBOOK, () => {
+      this.closeModalSilently();
+      this.open('book', new FishBook(this, this.area, () => this.close()));
+    });
     on(EV.NEW_DAY, (sum: DaySummary) => this.onNewDay(sum));
+    on(EV.FISH_GAME, (g: Minigame | null) => {
+      this.fishUi?.destroy(this);
+      this.fishUi = g ? new FishingOverlay(this, g, this.s) : null;
+    });
+    this.cleanup.push(() => {
+      this.fishUi?.destroy(this);
+      this.fishUi = null;
+    });
     if (ctx.net) {
       on(EV.NET_CHAT, (m: { name?: string; text: string; sys?: boolean }) => this.addChat(m));
       on(EV.NET_SLEEPERS, (a: number, t: number) => this.sleepBox?.show(this.sleepContent(a, t)));
@@ -337,6 +354,8 @@ export class UIScene extends Phaser.Scene {
     this.hotbar?.refresh();
     const parts = [sum.title];
     if (sum.seasonChanged) parts.push('Musim berganti!');
+    const wx = weatherOf(ctx.state);
+    if (wx !== 'cerah') parts.push(`${WEATHER_NAME[wx]}: ladang tersiram otomatis`);
     if (sum.produced > 0) parts.push(`${sum.produced} produk ternak siap diambil`);
     if (sum.hungry > 0) parts.push(`${sum.hungry} hewan kelaparan!`);
     if (sum.earned > 0) {
@@ -384,6 +403,7 @@ export class UIScene extends Phaser.Scene {
     const d = daylight(ctx.state.minute + (paused ? 0 : ctx.time.fraction));
     this.overlay.setFillStyle(d.color, d.alpha);
     this.hud?.update();
+    this.fishUi?.update();
     if (this.modal) this.modal.update();
     const net = ctx.net;
     if (net && this.roomInfo) {

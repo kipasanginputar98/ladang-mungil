@@ -4,9 +4,10 @@ import { ctx } from '../core/ctx';
 import { bus, EV } from '../core/events';
 import { ITEMS } from '../data';
 import { itemIcon } from '../art/generate';
-import { buy, sellAt, shopStock } from '../systems/EconomySystem';
+import { buy, capLeft, sellAt, shopStock } from '../systems/EconomySystem';
+import { nextRod, rodOf, upgradeRod } from '../systems/FishingSystem';
 import { buyAnimal, nextPenUpgrade, penCapacity, upgradePen } from '../systems/AnimalSystem';
-import { ANIMALS, FEED, ONLINE } from '../data';
+import { ANIMALS, FEED, FISHING, ONLINE } from '../data';
 import { seasonName } from '../systems/TimeSystem';
 import { nextPickaxe, pickaxeDef, upgradePickaxe } from '../systems/MiningSystem';
 import { countItem } from '../systems/InventorySystem';
@@ -14,9 +15,9 @@ import { ListMenu, type ListItem } from './ListMenu';
 import type { Area, Modal } from './Modal';
 import { button, panel, text, type Button } from './widgets';
 
-type Tab = 'buy' | 'animal' | 'tools' | 'sell';
+type Tab = 'buy' | 'animal' | 'fish' | 'tools' | 'sell';
 /** Tab 'Alat': upgrade beliung (+ pertahanan kebun di mode online). */
-const tabsNow = (): Tab[] => ['buy', 'animal', 'tools', 'sell'];
+const tabsNow = (): Tab[] => ['buy', 'animal', 'fish', 'tools', 'sell'];
 
 export class ShopPanel implements Modal {
   private container: Phaser.GameObjects.Container;
@@ -47,7 +48,7 @@ export class ShopPanel implements Modal {
     const TABS = tabsNow();
     const tw = (w - 12 * s - gap * (TABS.length - 1)) / TABS.length;
     const ty = y + 18 * s;
-    const labels: Record<Tab, string> = { buy: 'Benih', animal: 'Ternak', tools: 'Alat', sell: 'Jual' };
+    const labels: Record<Tab, string> = { buy: 'Benih', animal: 'Ternak', fish: 'Pancing', tools: 'Alat', sell: 'Jual' };
     this.tabs = TABS.map((t, i) => button(scene, x + 6 * s + i * (tw + gap), ty, tw, 13 * s, labels[t], s, () => this.setTab(t)));
     this.tabs.forEach((b) => this.container.add(b.container));
     const close = button(scene, x + w - 18 * s, y + h - 18 * s, 13 * s, 13 * s, 'X', s, () => this.onClose(), { color: 0x8c3430 });
@@ -107,6 +108,42 @@ export class ShopPanel implements Modal {
           ? { label: `Upgrade kandang (${cap}→${up.capacity})`, right: `${up.price}G`, enabled: st.gold >= up.price, onSelect: () => fail(net(upgradePen(st), { op: 'upgrade' })) }
           : { label: 'Kandang sudah maksimal', enabled: false, onSelect: () => {} },
       );
+    } else if (this.tab === 'fish') {
+      const nr = nextRod(st);
+      const rodRow: ListItem = nr
+        ? {
+            label: `${nr.name} (${ITEMS[`ore_${nr.ore}`].name.replace('Bijih ', '')} ${countItem(st, `ore_${nr.ore}`)}/${nr.qty})`,
+            right: `${nr.price}G`,
+            icon: 'icon_rod',
+            enabled: st.gold >= (nr.price ?? 0) && countItem(st, `ore_${nr.ore}`) >= (nr.qty ?? 0),
+            onSelect: () => {
+              const err = net(upgradeRod(st), { op: 'upgradeRod' });
+              fail(err);
+              if (!err) bus.emit(EV.TOAST, `${rodOf(st).name}! Bilah lebih lebar, ikan langka lebih sering.`);
+            },
+          }
+        : { label: `${rodOf(st).name} (level tertinggi)`, icon: 'icon_rod', enabled: false, onSelect: () => {} };
+      items = [rodRow];
+      for (const b of FISHING.baits) {
+        const id = `bait_${b.id}`;
+        for (const q of [1, 10])
+          items.push({ label: `${b.name} x${q}`, right: `${b.price * q}G`, icon: itemIcon(id), enabled: st.gold >= b.price * q, onSelect: () => fail(net(buy(st, id, q), { op: 'buy', id, qty: q })) });
+      }
+      for (const b of FISHING.bobbers) {
+        const id = `bobber_${b.id}`;
+        const own = st.fishing?.bobber === b.id || countItem(st, id) > 0;
+        items.push({
+          label: own ? `${b.name} ✓` : `${b.name} (joran lv${b.rod})`,
+          right: own ? 'punya' : `${b.price}G`,
+          icon: itemIcon(id),
+          enabled: !own && st.gold >= b.price,
+          onSelect: () => {
+            const err = net(buy(st, id, 1), { op: 'buy', id, qty: 1 });
+            fail(err);
+            if (!err) bus.emit(EV.TOAST, `Pilih ${b.name} di tas lalu tekan aksi untuk memasangnya.`);
+          },
+        });
+      }
     } else if (this.tab === 'tools') {
       const own = st.defense ?? {};
       const next = nextPickaxe(st);
@@ -161,8 +198,10 @@ export class ShopPanel implements Modal {
         if (!slot) return;
         const d = ITEMS[slot.id];
         if (d.sellPrice <= 0) return;
+        const left = capLeft(st, slot.id);
         items.push({
-          label: `${d.name} x${slot.qty}`,
+          label: left === Infinity ? `${d.name} x${slot.qty}` : `${d.name} x${slot.qty} (sisa jatah ${left})`,
+          enabled: left > 0,
           right: `${d.sellPrice}G`,
           icon: itemIcon(d.id),
           onSelect: () => {

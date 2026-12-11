@@ -6,6 +6,7 @@ import { overnight } from './FarmSystem';
 import { settleShipping } from './EconomySystem';
 import { animalsOvernight } from './AnimalSystem';
 import { doorTile, myRegionId } from './RegionSystem';
+import { rainWater } from './WeatherSystem';
 
 export interface DaySummary {
   earned: number;
@@ -15,6 +16,7 @@ export interface DaySummary {
   title: string;
   produced: number;
   hungry: number;
+  rained?: boolean;
 }
 
 export function endDay(s: GameState, fainted: boolean): DaySummary {
@@ -24,6 +26,7 @@ export function endDay(s: GameState, fainted: boolean): DaySummary {
     for (const k of Object.keys(s.flags)) if (k.endsWith('Season')) delete s.flags[k];
   }
   const grown = overnight(s);
+  const rained = rainWater(s);
   const { produced, hungry } = animalsOvernight(s);
   s.energy = fainted ? Math.floor(s.maxEnergy * BALANCE.faintEnergyRatio) : s.maxEnergy;
   s.talkedToday = false;
@@ -34,6 +37,7 @@ export function endDay(s: GameState, fainted: boolean): DaySummary {
     fainted,
     seasonChanged,
     grown,
+    rained,
     produced,
     hungry,
     title: `${seasonName(s)}, Hari ${s.day}${s.year > 1 ? ` (Tahun ${s.year})` : ''}`,

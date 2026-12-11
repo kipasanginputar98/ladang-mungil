@@ -45,7 +45,7 @@ export interface RemoteInfo {
   f: string;
 }
 
-export type ModalName = 'dialog' | 'shop' | 'bag' | 'pause' | 'sleep' | null;
+export type ModalName = 'dialog' | 'shop' | 'bag' | 'pause' | 'sleep' | 'book' | null;
 
 export const ctx = {
   state: newGameState() as GameState,

@@ -1,7 +1,7 @@
 // Room Colyseus: satu dunia ladang bersama. Server authoritative: client hanya mengirim aksi.
 import { Room, ServerError, type Client } from 'colyseus';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { BALANCE, MAP, NPC, ITEMS, FEED, ONLINE } from '../../src/data';
+import { BALANCE, MAP, NPC, ITEMS, FEED, ONLINE, FISH_BY_ID } from '../../src/data';
 import { TILE } from '../../src/config';
 import { resolveAction, isBlocked, type Outcome } from '../../src/systems/ActionSystem';
 import { buy, sellAt } from '../../src/systems/EconomySystem';
@@ -11,6 +11,7 @@ import { nearHouse, regionAtField } from '../../src/systems/RegionSystem';
 import { isRipe } from '../../src/systems/FarmSystem';
 import { applySteal, canSteal, freshLog, rollSteal } from '../../src/systems/StealSystem';
 import { upgradePickaxe } from '../../src/systems/MiningSystem';
+import { castLine, equipTackle, hookFish, reelFish, upgradeRod, type FishSession } from '../../src/systems/FishingSystem';
 import { DialogRunner } from '../../src/systems/DialogSystem';
 import { sanitizeChat, sanitizeCode, sanitizeName, sanitizePlayerId, sanitizeRoomName } from './sanitize';
 import { RateLimiter } from './rateLimit';
@@ -62,6 +63,8 @@ interface Live {
   dialog: DialogRunner | null;
   /** Waktu terakhir pemain melihat notifikasi (awal sesi = lastSeen tersimpan). */
   seenAt: number;
+  /** Sesi memancing yang sedang berjalan (ikan & waktu gigit rahasia server). */
+  fish?: FishSession;
 }
 
 const PLAYER_SPEED = BALANCE.playerSpeed;
@@ -80,6 +83,7 @@ export class FarmRoom extends Room {
     mod: { perSec: 1, burst: 5 },
     steal: { perSec: 0.5, burst: 1 },
     mine: { perSec: 6, burst: 6 },
+    fish: { perSec: 4, burst: 6 },
   });
   /** Pemain yang dikeluarkan pemilik: id -> boleh masuk lagi setelah waktu ini. */
   private kicked = new Map<string, number>();
@@ -127,6 +131,7 @@ export class FarmRoom extends Room {
     this.onMessage('chat', (c, m) => this.onChat(c, m));
     this.onMessage('mod', (c, m) => this.onMod(c, m));
     this.onMessage('log', (c, m) => this.onLog(c, m));
+    this.onMessage('fish', (c, m) => this.onFish(c, m));
     this.onMessage('*', () => {}); // abaikan pesan tak dikenal
   }
 
@@ -466,7 +471,7 @@ export class FarmRoom extends Room {
     switch (m.op) {
       case 'buy': {
         const def = ITEMS[id];
-        const allowed = def && (def.kind === 'seed' || id === FEED.id) && def.buyPrice > 0;
+        const allowed = def && (def.kind === 'seed' || def.kind === 'bait' || def.kind === 'bobber' || id === FEED.id) && def.buyPrice > 0;
         err = allowed ? buy(v, id, qty) : 'Barang tidak dijual.';
         break;
       }
@@ -484,6 +489,9 @@ export class FarmRoom extends Room {
         break;
       case 'upgradePick':
         err = upgradePickaxe(v);
+        break;
+      case 'upgradeRod':
+        err = upgradeRod(v);
         break;
       case 'buyDefense': {
         const d = ONLINE.defense.find((x) => x.id === id);
@@ -581,6 +589,80 @@ export class FarmRoom extends Room {
   }
 
   /** Catatan kejadian room (terbaru dulu). */
+  /** Memancing: server memilih ikan & waktu gigit, lalu memeriksa waktu reaksi dan durasi minigame. */
+  private onFish(c: Client, m: { op?: string; tx?: number; ty?: number; sel?: number; won?: boolean; rid?: number }) {
+    const l = this.ok(c, 'fish');
+    if (!l) return;
+    const reply = (err: string | null, extra: Record<string, unknown> = {}) => c.send('res', { rid: m?.rid, err, ...extra });
+    if (l.asleep) return reply('Kamu sedang tidur.');
+    const sel = Number(m?.sel);
+    if (Number.isInteger(sel) && sel >= 0 && sel < BALANCE.hotbarSize) l.p.selected = sel;
+    const now = Date.now();
+    const v = view(this.world, l.p);
+    const fx = (ev: 'cast' | 'catch' | 'lost', tx: number, ty: number, item?: string) =>
+      this.broadcast('fx', { sid: c.sessionId, tx, ty, o: { t: 'fish', ev, item } as Outcome }, { except: c });
+    switch (m?.op) {
+      case 'cast': {
+        const tx = Math.floor(Number(m.tx));
+        const ty = Math.floor(Number(m.ty));
+        if (!Number.isFinite(tx) || !Number.isFinite(ty)) return reply('Posisi tidak valid.');
+        const r = castLine(v, tx, ty, this.feetTile(l.p), now, Math.random, false);
+        if (!r.ok) return reply(r.msg);
+        l.fish = r.session;
+        writeBack(v, this.world, l.p);
+        this.sendMe(l);
+        reply(null, { wait: r.wait, zone: r.zone });
+        fx('cast', tx, ty);
+        this.dirty = true;
+        return;
+      }
+      case 'hook': {
+        const sess = l.fish;
+        if (!sess) return reply('Kail belum dilempar.');
+        const r = hookFish(v, sess, now);
+        if (!r.ok) {
+          l.fish = undefined;
+          fx('lost', sess.tx, sess.ty);
+          return reply(r.msg);
+        }
+        return reply(null, { info: r.info });
+      }
+      case 'reel': {
+        const sess = l.fish;
+        l.fish = undefined;
+        if (!sess) return reply('Kail belum dilempar.');
+        if (!this.near(l.p, sess.tx, sess.ty, 2)) {
+          fx('lost', sess.tx, sess.ty);
+          return reply('Kamu terlalu jauh dari kail.');
+        }
+        const r = reelFish(v, sess, !!m.won, now, Math.random);
+        writeBack(v, this.world, l.p);
+        this.sendMe(l);
+        reply(null, { res: r });
+        fx(r.ok ? 'catch' : 'lost', sess.tx, sess.ty, r.item);
+        if (r.ok) {
+          this.dirty = true;
+          const f = FISH_BY_ID[sess.catch];
+          if (f && (f.rarity === 'langka' || f.rarity === 'legenda')) this.sys(`${l.p.name} menangkap ${f.name} ${r.size} cm!`);
+        }
+        return;
+      }
+      case 'cancel':
+        if (l.fish) fx('lost', l.fish.tx, l.fish.ty);
+        l.fish = undefined;
+        return reply(null);
+      case 'equip': {
+        const r = equipTackle(v);
+        writeBack(v, this.world, l.p);
+        this.sendMe(l);
+        if (r.ok) this.dirty = true;
+        return reply(r.ok ? null : r.msg || 'Tidak bisa dipasang.', { msg: r.msg });
+      }
+      default:
+        return reply('Perintah tidak dikenal.');
+    }
+  }
+
   private onLog(c: Client, m: { rid?: number }) {
     const l = this.live.get(c.sessionId);
     if (!l || !this.limiter.allow(c.sessionId, 'mod')) return c.send('res', { rid: m?.rid, err: 'Terlalu cepat.' });

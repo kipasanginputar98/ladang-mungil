@@ -8,6 +8,8 @@ import animalsJson from './animals.json';
 import onlineJson from './online.json';
 import miningJson from './mining.json';
 import forageJson from './forage.json';
+import fishJson from './fish.json';
+import fishingJson from './fishing.json';
 
 export type SeasonId = 'semi' | 'panas' | 'gugur' | 'dingin';
 
@@ -29,7 +31,7 @@ export interface CropDef {
   art: CropArt;
 }
 
-export type ItemKind = 'tool' | 'seed' | 'crop' | 'product' | 'feed' | 'ore' | 'forage';
+export type ItemKind = 'tool' | 'seed' | 'crop' | 'product' | 'feed' | 'ore' | 'forage' | 'fish' | 'bait' | 'bobber' | 'junk';
 
 export interface ItemDef {
   id: string;
@@ -79,6 +81,73 @@ export interface ForageDef {
   accent: string;
 }
 export const FORAGE = forageJson as unknown as { perArea: number; items: ForageDef[] };
+
+export type Rarity = 'umum' | 'jarang' | 'langka' | 'legenda';
+export type ZoneId = 'danau' | 'sungai' | 'laut' | 'lautdalam';
+export type Weather = 'cerah' | 'hujan' | 'badai';
+export type TimeSlot = 'pagi' | 'siang' | 'sore' | 'malam';
+export interface FishDef {
+  id: string;
+  name: string;
+  price: number;
+  rarity: Rarity;
+  size: [number, number];
+  habitat: ZoneId[];
+  seasons?: SeasonId[];
+  weather?: Weather[];
+  time?: TimeSlot[];
+  diff: number;
+  move: 'tenang' | 'lincah' | 'melesat' | 'tenggelam';
+  color: string;
+  fin: string;
+}
+export interface RodDef {
+  level: number;
+  name: string;
+  price?: number;
+  ore?: string;
+  qty?: number;
+  bar: number;
+  rare: number;
+  energy: number;
+}
+export interface BaitDef {
+  id: string;
+  name: string;
+  price: number;
+  wait: number;
+  rare: number;
+  legend?: number;
+  zones?: ZoneId[];
+  desc: string;
+}
+export interface BobberDef {
+  id: string;
+  name: string;
+  price: number;
+  rod: number;
+  bar?: number;
+  calm?: number;
+  treasure?: number;
+  desc: string;
+}
+export const FISH: FishDef[] = fishJson.fish as FishDef[];
+export const FISH_BY_ID: Record<string, FishDef> = Object.fromEntries(FISH.map((f) => [f.id, f]));
+export const FISHING = fishingJson as unknown as {
+  rarityWeight: Record<Rarity, number>;
+  rarityName: Record<Rarity, string>;
+  dailySellCap: Partial<Record<Rarity, number>>;
+  biteMs: [number, number];
+  hookWindowMs: number;
+  latencyMs: number;
+  maxReelMs: number;
+  junkChance: number;
+  minigame: { start: number; fill: number; drain: number; gravity: number; lift: number };
+  rods: RodDef[];
+  baits: BaitDef[];
+  bobbers: BobberDef[];
+  junk: { id: string; name: string; price: number }[];
+};
 
 export const CROPS: CropDef[] = cropsJson.crops as CropDef[];
 export const CROP_BY_ID: Record<string, CropDef> = Object.fromEntries(CROPS.map((c) => [c.id, c]));
@@ -179,6 +248,27 @@ function buildItems(): Record<string, ItemDef> {
       energy: 0,
       eatEnergy: f.energy,
     };
+  }
+  for (const f of FISH) {
+    db[`fish_${f.id}`] = {
+      id: `fish_${f.id}`,
+      name: f.name,
+      desc: `${FISHING.rarityName[f.rarity]}. ${f.size[0]}-${f.size[1]} cm. Harga jual ${f.price}G.`,
+      kind: 'fish',
+      stackable: true,
+      sellPrice: f.price,
+      buyPrice: 0,
+      energy: 0,
+    };
+  }
+  for (const b of FISHING.baits) {
+    db[`bait_${b.id}`] = { id: `bait_${b.id}`, name: b.name, desc: `${b.desc} Pilih lalu tekan aksi untuk memasang di joran.`, kind: 'bait', stackable: true, sellPrice: 0, buyPrice: b.price, energy: 0 };
+  }
+  for (const b of FISHING.bobbers) {
+    db[`bobber_${b.id}`] = { id: `bobber_${b.id}`, name: b.name, desc: `${b.desc} Butuh joran level ${b.rod}. Pilih lalu tekan aksi untuk memasang.`, kind: 'bobber', stackable: false, sellPrice: 0, buyPrice: b.price, energy: 0 };
+  }
+  for (const j of FISHING.junk) {
+    db[`junk_${j.id}`] = { id: `junk_${j.id}`, name: j.name, desc: 'Tersangkut di kail.', kind: 'junk', stackable: true, sellPrice: j.price, buyPrice: 0, energy: 0 };
   }
   db[FEED.id] = {
     id: FEED.id,

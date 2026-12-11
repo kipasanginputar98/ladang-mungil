@@ -28,7 +28,19 @@ const MIGRATIONS: Record<number, (s: Record<string, unknown>) => Record<string, 
     }
     return { ...s, inventory: inv, pickaxe: 1 };
   },
+  // v3 -> v4: memancing + cuaca. Save lama mendapat joran di slot kosong pertama (data pancing diisi default).
+  3: (s) => ({ ...s, inventory: giveTool(s.inventory as unknown[], 'rod') }),
 };
+
+/** Taruh alat di slot kosong pertama kalau belum punya. */
+export function giveTool(inventory: unknown[], id: string): unknown[] {
+  const inv = (inventory ?? []).slice();
+  if (!inv.some((x) => (x as { id?: string } | null)?.id === id)) {
+    const i = inv.findIndex((x) => !x);
+    if (i >= 0) inv[i] = { id, qty: 1 };
+  }
+  return inv;
+}
 
 function migrate(env: SaveEnvelope): SaveEnvelope {
   let v = env.version ?? 1;

@@ -4,7 +4,9 @@ import { CHAR_TO_TILE, DEPTH, T, TILE } from '../config';
 import { ctx } from '../core/ctx';
 import { bus, EV } from '../core/events';
 import { plotKey } from '../core/state';
-import { MAP, NPC, REGIONS, REGION_BY_ID } from '../data';
+import { ITEMS, MAP, NPC, REGIONS, REGION_BY_ID } from '../data';
+import { FishingCtl } from './FishingCtl';
+import { equipTackle, zoneAt } from '../systems/FishingSystem';
 import { doorTile, myRegionId, regionAtHouse, regionAtPen } from '../systems/RegionSystem';
 import type { AnimalState, PenState } from '../core/state';
 import { Player } from '../entities/Player';
@@ -38,6 +40,7 @@ export class FarmScene extends Phaser.Scene {
   /** Batu urat di gua dan tanaman liar ("x,y" -> sprite). */
   private wildSprites = new Map<string, Phaser.GameObjects.Image>();
   private cursor!: Phaser.GameObjects.Image;
+  private fishing!: FishingCtl;
   private target = { x: 0, y: 0 };
   private stepTimer = 0;
   private cleanup: (() => void)[] = [];
@@ -189,6 +192,18 @@ export class FarmScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.npc);
     this.physics.add.collider(this.npc, solids);
 
+    this.fishing = new FishingCtl({
+      scene: this,
+      feet: () => this.player.feet,
+      tile: () => this.player.tile,
+      useTool: () => this.player.useTool(this.time.now),
+      toast: (m) => this.toast(m),
+      fail: (m) => this.fail(m),
+      floatText: (x, y, t, c) => this.floatText(x, y, t, c),
+      flyIcon: (x, y, i) => this.flyIcon(x, y, i),
+      burst: (x, y, c, n) => this.burst(x, y, c, n),
+    });
+    this.cleanup.push(() => this.fishing.cancel());
     this.cursor = this.add.image(0, 0, 'atlas', 'cursor').setOrigin(0).setDepth(DEPTH.SOIL_FX).setAlpha(0.8);
     this.tweens.add({ targets: this.cursor, alpha: 0.35, duration: 500, yoyo: true, repeat: -1 });
 
@@ -220,6 +235,7 @@ export class FarmScene extends Phaser.Scene {
       net.others.forEach((o) => this.addRemote(o));
       on(EV.NET_PLAYER_JOIN, (o: RemoteInfo) => this.addRemote(o));
       on(EV.NET_PLAYER_LEAVE, (sid: string) => {
+        this.fishing.removeRemote(sid);
         this.remotes.get(sid)?.destroy();
         this.remotes.delete(sid);
       });
@@ -231,6 +247,7 @@ export class FarmScene extends Phaser.Scene {
       });
       on(EV.NET_FX, (sid: string, tx: number, ty: number, o: Outcome) => {
         const mine = sid === ctx.net?.sid;
+        if (o.t === 'fish') return void (!mine && this.fishing.remoteFx(sid, o.ev, tx, ty, o.item));
         // aksi pemain lain hanya ditampilkan kalau terlihat di layar
         if (mine || this.cameras.main.worldView.contains(tx * TILE + 8, ty * TILE + 8)) this.applyOutcome(o, tx, ty, mine);
       });
@@ -501,6 +518,14 @@ export class FarmScene extends Phaser.Scene {
     };
     const { shop } = MAP.objects;
     if (hints.npcNear) return this.applyOutcome({ t: 'npc' }, tx, ty);
+    // memancing & memasang umpan/pelampung
+    const sel = ctx.state.inventory[ctx.state.selected];
+    const kind = sel ? ITEMS[sel.id]?.kind : null;
+    if (sel?.id === 'rod') {
+      if (zoneAt(tx, ty)) return void this.fishing.start(tx, ty);
+      return this.fail('Hadap ke air (danau, sungai, atau laut) lalu lempar kail.');
+    }
+    if (kind === 'bait' || kind === 'bobber') return void this.equipTackle();
     const home = regionAtHouse(tx, ty);
     if (home) return this.applyOutcome(houseOutcome(ctx.state, home.id), tx, ty);
     if (inRect(shop, tx, ty)) return this.applyOutcome({ t: 'shop' }, tx, ty);
@@ -511,6 +536,21 @@ export class FarmScene extends Phaser.Scene {
       ctx.net.sendAction(tx, ty, hints.animalUid ?? null, o.t);
     }
     this.applyOutcome(o, tx, ty);
+  }
+
+  private async equipTackle(): Promise<void> {
+    const s = ctx.state;
+    if (ctx.net) {
+      const r = await ctx.net.request('fish', { op: 'equip', sel: s.selected });
+      if (r.err) return this.fail(String(r.err));
+      this.toast(String(r.msg ?? 'Terpasang.'));
+    } else {
+      const r = equipTackle(s);
+      if (!r.ok) return this.fail(r.msg || 'Tidak bisa dipasang.');
+      this.toast(r.msg);
+    }
+    ctx.audio.play('click');
+    bus.emit(EV.INVENTORY_CHANGED);
   }
 
   /** Tampilkan hasil aksi (suara, partikel, update petak). Dipakai offline dan online. */
@@ -671,6 +711,7 @@ export class FarmScene extends Phaser.Scene {
 
   private onWorldClick(sx: number, sy: number): void {
     if (ctx.modal || ctx.busy) return;
+    if (this.fishing.active) return ctx.input.tap('action'); // tap = tarik kail
     const wp = this.cameras.main.getWorldPoint(sx, sy);
     const tx = Math.floor(wp.x / TILE);
     const ty = Math.floor(wp.y / TILE);
@@ -861,6 +902,23 @@ export class FarmScene extends Phaser.Scene {
       if (ctx.net && !ctx.busy) {
         ctx.time.update(s, delta); // jam dunia tetap jalan walau jendela terbuka
         this.sendMove(delta);
+      }
+      return;
+    }
+
+    // sedang memancing: pemain diam, aksi dipakai untuk menarik kail
+    if (this.fishing.active) {
+      const mv = inp.move();
+      const moved = Math.hypot(mv.x, mv.y) > 0.5;
+      this.player.move({ x: 0, y: 0 }, time);
+      this.cursor.setVisible(false);
+      inp.consume('menu');
+      this.fishing.update(delta, inp.consume('action'), moved);
+      const lateF = ctx.time.update(s, delta);
+      if (ctx.net) this.sendMove(delta);
+      else if (lateF) {
+        this.fishing.cancel();
+        this.sleep(true);
       }
       return;
     }
