@@ -23,6 +23,7 @@ Perintah lain:
 | `npm run typecheck` | cek tipe TypeScript |
 | `npm run build` | build produksi ke folder `dist/` |
 | `npm run preview` | jalankan hasil build (`dist/`) untuk dites |
+| `npm test` | tes otomatis (Vitest) untuk masa panen, pencurian, tambang, dan tanaman liar |
 
 ## Tes di HP
 
@@ -69,11 +70,85 @@ Di kios, tab **Ternak**: beli ayam, domba, sapi, pakan, dan upgrade kandang (4 �
 Isi palung di kandang dengan pakan setiap hari dan elus hewan supaya senang. Hewan yang senang menghasilkan
 telur, wol, atau susu lebih sering, bahkan dobel. Data hewan ada di `src/data/animals.json`.
 
+### Menambang
+
+Gua ada di ujung kanan bawah peta (ikuti jalan ke selatan). Pilih **Beliung**, hadap batu, tekan aksi.
+Setiap pukulan memakai 2 energi. Batu urat muncul lagi setiap pagi.
+
+| Batu | Pukulan (beliung lv1) | Beliung minimal | Harga jual |
+| --- | --- | --- | --- |
+| Batu | 2 | 1 | 5G |
+| Tembaga | 4 | 1 | 30G |
+| Besi | 6 | 2 | 70G |
+| Emas | 8 | 3 | 150G |
+| Permata | 10 | 3 | 400G |
+
+Upgrade beliung di kios, tab **Alat**: level 2 = 1000G + 10 tembaga, level 3 = 2500G + 10 besi,
+level 4 = 5000G + 10 emas. Setiap level menambah kekuatan pukulan. Angka ada di `src/data/mining.json`.
+Save lama otomatis mendapat beliung level 1.
+
+### Tanaman liar
+
+Di padang bunga (kanan atas), tepi kolam, dan lembah selatan tumbuh tanaman liar sesuai musim,
+maksimal 4 per area, muncul lagi setiap pagi. Ambil dengan tekan aksi (alat apa pun).
+
+| Musim | Tanaman |
+| --- | --- |
+| Semi | Bunga Liar (15G), Daun Herbal (25G) |
+| Panas | Bunga Liar, Buah Beri (35G) |
+| Gugur | Buah Beri, Jamur Hutan (60G) |
+| Dingin | Jamur Hutan, Daun Herbal |
+
+Daun Herbal bisa dimakan: pilih di hotbar lalu tekan aksi (+15 energi). Bijih dan tanaman liar dijual di kios
+atau kotak kayu. Data ada di `src/data/forage.json`.
+
 ## Mode online
 
 Menu utama: **Single-player** (offline, slot save seperti biasa), **Server publik** (daftar room terbuka),
-atau **Server privat** (room dengan kode, password opsional). Lahan dan kandang dipakai bersama; uang, tas,
-dan energi milik masing-masing. Panduan deploy server dan cara tes 2 pemain ada di [docs/ONLINE.md](docs/ONLINE.md).
+atau **Server privat** (room dengan kode, password opsional). Panduan deploy server dan cara tes 2 pemain ada di
+[docs/ONLINE.md](docs/ONLINE.md).
+
+**Kebun sendiri.** Setiap pemain di room mendapat kavling sendiri (ladang + kandang) dengan papan nama,
+plus uang, tas, energi, ternak, dan beliung sendiri. Pembuat room mendapat ladang utama; pemain lain mendapat
+kavling di selatan (maksimal 8 pemain per room). Kebun tetap berjalan saat pemiliknya offline.
+
+**Tersimpan permanen.** Dunia room disimpan di server (setiap 60 detik, saat ganti hari, saat room kosong, dan
+saat server dimatikan). Gabung lagi dengan kode yang sama untuk melanjutkan. Kalau room kosong lama, waktu
+dikejar saat dibuka lagi: 1 hari game per 24 jam, maksimal 3 hari, dan kerusakannya dibatasi (ternak paling
+lama lapar 1 hari, tanaman matang paling banyak turun kualitas sekali). Room publik yang aktif dalam 7 hari
+terakhir tetap muncul di daftar.
+
+**Kode pemulihan.** Akunmu tersimpan di browser. Lihat kodenya di menu utama → *Kode pemulihan akun* (atau menu
+jeda saat online). Di HP/browser lain, buka menu yang sama dan tempel kodenya untuk memakai kebun yang sama.
+
+**Masa panen dan mengambil hasil kebun orang.** Di mode online, tanaman matang berisi beberapa hasil (lobak 3,
+tomat 2, jagung 2). Setelah satu malam tidak dipanen hasilnya turun (75%), setelah dua malam layu. Selama
+*masa panen pemilik* (default 10 menit setelah matang) hanya pemilik yang boleh memanen. Setelah itu, kalau room
+mengizinkan, pemain lain bisa mengambil 1 hasil dengan menekan aksi di tanaman itu:
+
+- tidak pernah hasil terakhir, jeda 30 detik antar percobaan;
+- maksimal 6 kali per hari dari kebun yang sama, dan kebun maksimal kehilangan 12 hasil per hari;
+- kebun pemain baru dilindungi 1 jam pertama;
+- kalau pemiliknya online dan berada dalam 6 petak, pencuri **tertangkap basah**: gagal dan membayar denda 50G ke pemilik;
+- pertahanan kebun di kios, tab **Alat**: Orang-orangan sawah 250G (gagal 25%), Pagar kuat 800G (batas 6 per hari),
+  Anjing penjaga 2000G (gagal 50%). Peluang gagal maksimal 75%.
+
+Pemilik mendapat notifikasi langsung, dan ringkasan kejadian saat masuk lagi. Semua kejadian bisa dilihat di
+menu jeda → *Catatan kejadian*. Semua aturan dicek di server. Angka bisa diubah di `src/data/online.json`.
+Di mode single-player semuanya tetap seperti dulu (1 hasil per panen, tidak ada layu karena tidak dipanen).
+
+**Tambang dan tanaman liar online.** Tambang **per pemain**: setiap pemain punya batu uratnya sendiri di gua.
+Tanaman liar **bersama**: satu daftar untuk seluruh room, siapa cepat dia dapat. Hasil acak ditentukan server.
+
+### Cara mengatur opsi room
+
+- **Saat membuat room** (Server publik/privat → *Buat room*): isi *Boleh ambil hasil kebun orang lain?*
+  (default **Ya** untuk room publik, **Tidak** untuk room privat) dan *Masa panen pemilik* (0 sampai 60 menit, default 10).
+- **Setelah room jalan**, pembuat room membuka menu jeda → **Kelola room**:
+  - *Izinkan pencurian*: Ya/Tidak (berlaku langsung untuk semua pemain);
+  - *Masa panen pemilik*: ubah menitnya;
+  - khusus room privat, pilih nama pemain untuk **Kosongkan ladangnya**, **Keluarkan (10 menit)**, atau
+    **Hapus pemain & datanya** (kavlingnya kosong lagi). Setiap pilihan minta konfirmasi sekali lagi.
 
 ## Struktur kode
 

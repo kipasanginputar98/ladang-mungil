@@ -6,11 +6,11 @@ server memeriksa jarak, uang, isi tas dan batas kecepatan, lalu mengirim hasilny
 
 ## Aturan dunia online
 
-- **Lahan & kandang bersama** (co-op). Uang, tas, dan energi milik masing-masing pemain.
+- **Kavling per pemain**: ladang, kandang, ternak, uang, tas, energi, dan beliung milik masing-masing (lihat README, bagian Mode online).
 - Kotak penjualan: uangnya masuk ke pemain yang memasukkan barang.
 - Jam dunia sama untuk semua. Hari berganti saat **semua pemain tidur**, atau otomatis jam **02:00** (yang belum tidur pingsan).
 - Room publik muncul di daftar. Room privat memakai kode 6 huruf, password opsional, dan tidak muncul di daftar.
-- Dunia disimpan di server (setiap 60 detik, saat ganti hari, dan saat room tutup). Gabung lagi dengan kode yang sama untuk melanjutkan.
+- Dunia disimpan di server (setiap 60 detik, saat ganti hari, saat room tutup, dan saat server menerima SIGTERM). Gabung lagi dengan kode yang sama untuk melanjutkan. File dunia lama (versi 1, lahan bersama) dimigrasi otomatis: pemain pertama mendapat ladang utama beserta ternaknya.
 - Kalau sinyal putus, game menyambung ulang otomatis (server menunggu 30 detik). Setelah reload halaman, pakai **Sambung lagi** di menu.
 - Batas aksi per detik per pemain, nama/nama room/chat dibersihkan (huruf aneh, panjang, kata kasar).
 
@@ -57,8 +57,15 @@ Untuk mencoba server tanpa build ulang: `https://kipasanginputar98.github.io/lad
 ## Server yang sedang dipakai
 
 Game di GitHub Pages memakai server **Railway**: `https://ladang-mungil-production.up.railway.app`
-(cek: `/health`). Railway deploy ulang otomatis setiap push ke `main` (pengaturan di `railway.json`).
-Paket gratis Railway: uji coba 30 hari / 5 dolar, lalu 1 dolar per bulan; dunia tersimpan hilang saat server restart.
+(cek: `/health`). Build memakai `server/Dockerfile`: Railway tidak membaca `railway.json` untuk service ini, jadi
+variabel `RAILWAY_DOCKERFILE_PATH=server/Dockerfile` wajib ada (tanpa itu Railway membangun frontend, bukan server).
+Paket gratis Railway: uji coba 30 hari / 5 dolar, lalu 1 dolar per bulan.
+
+- **Penyimpanan permanen**: service punya Volume yang dipasang di `/data` (= `DATA_DIR`), jadi dunia tidak hilang
+  saat redeploy/restart. Variabel `RAILWAY_RUN_UID=0` dibutuhkan supaya server boleh menulis ke volume.
+- **Deploy ulang**: service dibuat dari URL repo publik tanpa GitHub App Railway, jadi push ke `main` **tidak**
+  otomatis deploy. Setelah push, buka service di Railway → Deployments → titik tiga → *Redeploy* (atau Settings →
+  *Check for updates*). Supaya otomatis lagi: pasang GitHub App Railway untuk repo ini, lalu sambungkan branch `main` di Settings → Source.
 Alamat ini tertulis di `src/net/config.ts` (`DEFAULT_SERVER`).
 
 ## Deploy server
@@ -108,7 +115,7 @@ memakai logika game yang sama di `src/`).
 ### Endpoint HTTP
 
 - `GET /health` → `{"ok":true}`
-- `GET /rooms` → daftar room publik yang sedang jalan
+- `GET /rooms` → daftar room publik yang sedang jalan, ditambah room publik tersimpan yang aktif dalam 7 hari (`sleeping: true`)
 - `GET /worlds/:code` → apakah dunia dengan kode itu tersimpan
 
 ## Cara kerja singkat (untuk pengembang)
