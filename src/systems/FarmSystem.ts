@@ -57,17 +57,22 @@ export function harvest(s: GameState, x: number, y: number): FarmResult & { item
   const c = p?.crop;
   if (!p || !c || c.withered || c.stage < 4) return { ok: false, msg: '' };
   const item = `crop_${c.id}`;
-  if (!canFit(s, item, 1)) return { ok: false, msg: 'Tas penuh!' };
-  addItem(s, item, 1);
-  s.stats.harvested += 1;
+  // mode online: tanaman matang menyimpan sisa hasil (left); offline selalu 1
+  const qty = Math.max(1, c.left ?? 1);
+  if (!canFit(s, item, qty)) return { ok: false, msg: 'Tas penuh!' };
+  addItem(s, item, qty);
+  s.stats.harvested += qty;
   const def = CROP_BY_ID[c.id];
   if (def.regrowDays > 0) {
     c.stage = 3;
     c.daysInStage = Math.max(0, def.growDays[3] - def.regrowDays);
+    delete c.left;
+    delete c.ripeAt;
+    delete c.ripeDays;
   } else {
     p.crop = null;
   }
-  return { ok: true, item, msg: `+1 ${ITEMS[item].name}` };
+  return { ok: true, item, msg: `+${qty} ${ITEMS[item].name}` };
 }
 
 /** Proses malam: tanaman yang disiram tumbuh, yang salah musim layu, tanah mengering. */

@@ -13,6 +13,12 @@ export interface CropState {
   stage: number; // 0..4 (4 = siap panen)
   daysInStage: number;
   withered: boolean;
+  /** Mode online: sisa hasil panen di tanaman matang (bisa berkurang karena dicuri/kualitas turun). */
+  left?: number;
+  /** Mode online: waktu server (ms) saat tanaman matang, untuk masa panen eksklusif pemilik. */
+  ripeAt?: number;
+  /** Mode online: berapa malam tanaman matang belum dipanen. */
+  ripeDays?: number;
 }
 
 export interface Plot {
@@ -61,6 +67,8 @@ export interface GameState {
   region?: string;
   /** Nama pemilik tiap kavling (online). */
   owners?: Record<string, string>;
+  /** Mode online: item pertahanan kebun milik pemain ini. */
+  defense?: Partial<Record<'scarecrow' | 'fence' | 'dog', boolean>>;
 }
 
 export function newGameState(): GameState {

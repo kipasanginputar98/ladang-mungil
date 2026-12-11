@@ -24,6 +24,8 @@ export interface NetLike {
   readonly isOwner: boolean;
   /** Pengaturan room (pencurian, masa panen eksklusif pemilik kebun). */
   readonly settings: { allowSteal: boolean; exclusiveMin: number };
+  /** Item pertahanan tiap kavling. */
+  readonly defenses: Record<string, Partial<Record<'scarecrow' | 'fence' | 'dog', boolean>>>;
   /** Kirim perintah dan tunggu jawaban server ({err, ...}). */
   request(type: string, payload?: Record<string, unknown>): Promise<Record<string, unknown>>;
   /** Pemain lain yang sudah ada saat bergabung. */

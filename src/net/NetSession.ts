@@ -23,6 +23,7 @@ export interface RoomSettings {
 }
 
 type Herd = { animals: AnimalState[]; pen: PenState };
+type Defense = Partial<Record<'scarecrow' | 'fence' | 'dog', boolean>>;
 
 interface WorldMsg {
   day: number;
@@ -33,6 +34,7 @@ interface WorldMsg {
   owners: Record<string, string>;
   herds: Record<string, Herd>;
   settings: RoomSettings;
+  defenses: Record<string, Defense>;
 }
 
 interface MeMsg {
@@ -49,6 +51,7 @@ interface MeMsg {
   region: string;
   animals: AnimalState[];
   pen: PenState;
+  defense: Defense;
 }
 
 export interface Pos {
@@ -135,6 +138,7 @@ export class NetSession implements NetLike {
   skin = 0;
   isOwner = false;
   herds: Record<string, Herd> = {};
+  defenses: Record<string, Defense> = {};
   settings: RoomSettings = { allowSteal: false, exclusiveMin: 10 };
   others: RemoteInfo[] = [];
   playerCount = 1;
@@ -234,6 +238,7 @@ export class NetSession implements NetLike {
     s.owners = w.owners;
     this.herds = w.herds;
     this.settings = w.settings;
+    this.defenses = w.defenses ?? {};
   }
 
   private applyMe(me: MeMsg): void {
@@ -250,6 +255,7 @@ export class NetSession implements NetLike {
     s.region = me.region;
     s.animals = me.animals;
     s.pen = me.pen;
+    s.defense = me.defense;
   }
 
   /** Permintaan yang menunggu jawaban 'res' dari server (menu pemilik room). */
@@ -290,6 +296,7 @@ export class NetSession implements NetLike {
       me: MeMsg;
       pos: Pos;
       players: RemoteInfo[];
+      notices?: string[];
     }) => {
       this.sid = m.you;
       this.code = m.code;
@@ -307,6 +314,13 @@ export class NetSession implements NetLike {
       this.applyMe(m.me);
       ctx.time.reset();
       setLastRoom({ code: m.code, password: this.password, name: m.roomName });
+      // kejadian saat offline: tampilkan sebentar setelah masuk
+      const notes = m.notices ?? [];
+      if (notes.length)
+        setTimeout(() => {
+          bus.emit(EV.NET_CHAT, { sys: true, text: `Saat kamu pergi (${notes.length} kejadian):` });
+          notes.slice(-5).forEach((t) => bus.emit(EV.NET_CHAT, { sys: true, text: t }));
+        }, 1500);
       if (this.readyResolve) {
         this.readyResolve();
         this.readyResolve = undefined;
@@ -322,7 +336,8 @@ export class NetSession implements NetLike {
     r.onMessage('outcome', (m: { rid: number; tx: number; ty: number; o: { t: string; msg?: string }; area: Record<string, Plot | null>; herd?: Herd & { region: string } }) => {
       const p = this.pending.get(m.rid);
       this.pending.delete(m.rid);
-      if (p) {
+      if (m.o.t === 'steal') bus.emit(EV.NET_FX, this.sid, m.tx, m.ty, m.o);
+      else if (p) {
         if (!PREDICT_OK(m.o.t) && PREDICT_OK(p.predicted)) bus.emit(EV.NET_FAIL, m.o);
         else if (PREDICT_OK(m.o.t) && !PREDICT_OK(p.predicted)) bus.emit(EV.NET_FX, this.sid, m.tx, m.ty, m.o);
       }
@@ -363,6 +378,15 @@ export class NetSession implements NetLike {
         bus.emit(EV.ANIMALS_CHANGED);
       }),
     );
+    r.onMessage('defenses', (m: Record<string, Defense>) => {
+      this.defenses = m;
+      bus.emit(EV.ANIMALS_CHANGED);
+    });
+    r.onMessage('notice', (m: { text: string }) => {
+      ctx.audio.play('error');
+      bus.emit(EV.TOAST, m.text);
+      bus.emit(EV.NET_CHAT, { sys: true, text: m.text });
+    });
     r.onMessage('settings', (m: RoomSettings) => {
       this.settings = m;
       bus.emit(EV.STATE_CHANGED);

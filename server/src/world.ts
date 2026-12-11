@@ -7,6 +7,7 @@ import { overnight } from '../../src/systems/FarmSystem';
 import { animalsOvernight } from '../../src/systems/AnimalSystem';
 import { settleShipping } from '../../src/systems/EconomySystem';
 import { regionTiles } from '../../src/systems/RegionSystem';
+import { freshLog, markRipe, ripenAll, type Defense, type TheftLog } from '../../src/systems/StealSystem';
 import { TILE } from '../../src/config';
 
 export const WORLD_VERSION = 2;
@@ -38,6 +39,17 @@ export interface PlayerData {
   stats: { harvested: number; earned: number };
   animals: AnimalState[];
   pen: PenState;
+  /** Item pertahanan kebun yang sudah dibeli. */
+  defense: Defense;
+  /** Catatan pencurian hari ini (sebagai pencuri dan sebagai pemilik). */
+  theft: TheftLog;
+}
+
+export interface LogEntry {
+  at: number;
+  text: string;
+  /** Pemain yang terlibat (mendapat notifikasi, termasuk saat offline). */
+  ids: string[];
 }
 
 export interface RoomSettings {
@@ -64,6 +76,8 @@ export interface WorldData {
   minute: number;
   plots: Record<string, Plot>;
   players: Record<string, PlayerData>;
+  /** Catatan kejadian terbaru (pencurian, dsb.). */
+  log: LogEntry[];
 }
 
 export function defaultSettings(isPrivate: boolean): RoomSettings {
@@ -89,7 +103,12 @@ export function newWorld(code: string, name: string, isPrivate: boolean, maxClie
     minute: BALANCE.dayStartMinute,
     plots: {},
     players: {},
+    log: [],
   };
+}
+
+export function dayKey(w: WorldData): string {
+  return `${w.year}-${w.season}-${w.day}`;
 }
 
 /** Migrasi file dunia lama (v1: ladang & kandang bersama) ke v2 (kavling per pemain). */
@@ -113,6 +132,14 @@ export function migrateWorld(raw: Record<string, unknown>): WorldData {
     w.version = 2;
   }
   w.settings = { ...defaultSettings(!!w.isPrivate), ...(w.settings ?? {}) };
+  w.log ??= [];
+  for (const p of Object.values(w.players)) {
+    p.defense ??= {};
+    p.theft = freshLog(dayKey(w), p.theft);
+  }
+  // tanaman yang sudah matang sebelum fitur masa panen ada: tandai sekarang
+  const now = Date.now();
+  for (const pl of Object.values(w.plots)) if (pl.crop) markRipe(pl.crop, now);
   return w;
 }
 
@@ -155,6 +182,8 @@ export function newPlayer(id: string, name: string, skin: number, region: string
     stats: { harvested: 0, earned: 0 },
     animals: [],
     pen: { level: 0, feed: 0 },
+    defense: {},
+    theft: { day: '', byOwner: {}, lost: 0, lastStealAt: 0 },
   };
 }
 
@@ -226,6 +255,7 @@ export function privateData(p: PlayerData) {
     region: p.region,
     animals: p.animals,
     pen: p.pen,
+    defense: p.defense,
   };
 }
 
@@ -236,8 +266,23 @@ export function herds(w: WorldData): Record<string, { animals: AnimalState[]; pe
 }
 
 /** Data dunia bersama (dikirim ke semua pemain). */
+/** Pertahanan tiap kavling (untuk ditampilkan di papan nama). */
+export function defenses(w: WorldData): Record<string, Defense> {
+  const d: Record<string, Defense> = {};
+  for (const p of Object.values(w.players)) d[p.region] = p.defense ?? {};
+  return d;
+}
+
+export function addLog(w: WorldData, text: string, ids: string[], max: number): LogEntry {
+  const e = { at: Date.now(), text, ids };
+  w.log.push(e);
+  if (w.log.length > max) w.log.splice(0, w.log.length - max);
+  return e;
+}
+
 export function publicWorld(w: WorldData) {
   return {
+    defenses: defenses(w),
     day: w.day,
     season: w.season,
     year: w.year,
@@ -290,6 +335,12 @@ export function endWorldDay(w: WorldData, fainted: Set<string>, lenient = false)
   w.minute = tv.minute;
   const grown = overnight(tv);
   w.plots = tv.plots;
+  // masa panen online: tanaman matang menua (kualitas turun / layu), yang baru matang ditandai
+  // (hari susulan saat room kosong tidak menuakan tanaman matang: kerusakan maksimal satu hari)
+  const now = Date.now();
+  if (lenient) {
+    for (const pl of Object.values(w.plots)) if (pl.crop) markRipe(pl.crop, now);
+  } else for (const k of ripenAll(w.plots, now)) if (!grown.includes(k)) grown.push(k);
   // ternak per pemain
   for (const p of list) {
     if (lenient) {

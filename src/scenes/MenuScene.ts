@@ -176,11 +176,23 @@ export class MenuScene extends Phaser.Scene {
       { key: 'roomName', label: 'Nama room', value: `Ladang ${playerName()}`, maxLength: 24 },
       ...(isPrivate ? [{ key: 'password', label: 'Password (boleh kosong)', type: 'password' as const, maxLength: 32 }] : []),
       { key: 'maxPlayers', label: 'Maks. pemain (2-8)', type: 'number' as const, value: '4', min: 2, max: 8 },
+      {
+        key: 'allowSteal',
+        label: 'Boleh ambil hasil kebun orang lain?',
+        type: 'select' as const,
+        value: isPrivate ? 'no' : 'yes',
+        options: [['yes', 'Ya, izinkan pencurian'], ['no', 'Tidak']] as [string, string][],
+      },
+      { key: 'exclusiveMin', label: 'Masa panen pemilik (menit, 0-60)', type: 'number' as const, value: '10', min: 0, max: 60 },
     ];
     await domForm(isPrivate ? 'Buat room privat' : 'Buat room publik', fields, 'Buat', async (v) => {
       const max = Number(v.maxPlayers);
       if (!Number.isInteger(max) || max < 2 || max > 8) return 'Maks. pemain harus 2 sampai 8.';
-      return this.connect(() => createRoom({ roomName: v.roomName, isPrivate, password: v.password ?? '', maxPlayers: max }));
+      const ex = Number(v.exclusiveMin);
+      if (!Number.isInteger(ex) || ex < 0 || ex > 60) return 'Masa panen pemilik harus 0 sampai 60 menit.';
+      return this.connect(() =>
+        createRoom({ roomName: v.roomName, isPrivate, password: v.password ?? '', maxPlayers: max, allowSteal: v.allowSteal === 'yes', exclusiveMin: ex }),
+      );
     });
   }
 

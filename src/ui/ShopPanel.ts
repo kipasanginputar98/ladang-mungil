@@ -6,14 +6,15 @@ import { ITEMS } from '../data';
 import { itemIcon } from '../art/generate';
 import { buy, sellAt, shopStock } from '../systems/EconomySystem';
 import { buyAnimal, nextPenUpgrade, penCapacity, upgradePen } from '../systems/AnimalSystem';
-import { ANIMALS, FEED } from '../data';
+import { ANIMALS, FEED, ONLINE } from '../data';
 import { seasonName } from '../systems/TimeSystem';
 import { ListMenu, type ListItem } from './ListMenu';
 import type { Area, Modal } from './Modal';
 import { button, panel, text, type Button } from './widgets';
 
-type Tab = 'buy' | 'animal' | 'sell';
-const TABS: Tab[] = ['buy', 'animal', 'sell'];
+type Tab = 'buy' | 'animal' | 'tools' | 'sell';
+/** Tab 'Alat' (pertahanan kebun) hanya ada di mode online. */
+const tabsNow = (): Tab[] => (ctx.net ? ['buy', 'animal', 'tools', 'sell'] : ['buy', 'animal', 'sell']);
 
 export class ShopPanel implements Modal {
   private container: Phaser.GameObjects.Container;
@@ -41,9 +42,10 @@ export class ShopPanel implements Modal {
     this.goldText = text(scene, x + w - 6 * s, y + 6 * s, '', s, { color: '#f7c948' }).setOrigin(1, 0);
     this.container.add(this.goldText);
     const gap = 3 * s;
-    const tw = (w - 12 * s - gap * 2) / 3;
+    const TABS = tabsNow();
+    const tw = (w - 12 * s - gap * (TABS.length - 1)) / TABS.length;
     const ty = y + 18 * s;
-    const labels: Record<Tab, string> = { buy: 'Benih', animal: 'Ternak', sell: 'Jual' };
+    const labels: Record<Tab, string> = { buy: 'Benih', animal: 'Ternak', tools: 'Alat', sell: 'Jual' };
     this.tabs = TABS.map((t, i) => button(scene, x + 6 * s + i * (tw + gap), ty, tw, 13 * s, labels[t], s, () => this.setTab(t)));
     this.tabs.forEach((b) => this.container.add(b.container));
     const close = button(scene, x + w - 18 * s, y + h - 18 * s, 13 * s, 13 * s, 'X', s, () => this.onClose(), { color: 0x8c3430 });
@@ -65,7 +67,7 @@ export class ShopPanel implements Modal {
   private rebuild(): void {
     const st = ctx.state;
     this.goldText.setText(`${st.gold}G`);
-    TABS.forEach((t, i) => this.tabs[i].setColor(this.tab === t ? 0x4f8fd6 : 0x3a2e52));
+    tabsNow().forEach((t, i) => this.tabs[i].setColor(this.tab === t ? 0x4f8fd6 : 0x3a2e52));
     let items: ListItem[];
     // online: perubahan lokal hanya prediksi; server memeriksa lalu mengirim uang/tas yang sah
     const net = (err: string | null, msg: Record<string, unknown>) => {
@@ -103,6 +105,22 @@ export class ShopPanel implements Modal {
           ? { label: `Upgrade kandang (${cap}→${up.capacity})`, right: `${up.price}G`, enabled: st.gold >= up.price, onSelect: () => fail(net(upgradePen(st), { op: 'upgrade' })) }
           : { label: 'Kandang sudah maksimal', enabled: false, onSelect: () => {} },
       );
+    } else if (this.tab === 'tools') {
+      const own = st.defense ?? {};
+      items = ONLINE.defense.map((d) => ({
+        label: own[d.id] ? `${d.name} ✓` : d.name,
+        right: own[d.id] ? 'terpasang' : `${d.price}G`,
+        enabled: !own[d.id] && st.gold >= d.price,
+        onSelect: () => {
+          // prediksi lokal; server yang memastikan
+          st.gold -= d.price;
+          st.defense = { ...own, [d.id]: true };
+          ctx.net?.send('shop', { op: 'buyDefense', id: d.id });
+          ctx.audio.play('coin');
+          bus.emit(EV.TOAST, `${d.name} terpasang. ${d.desc}`);
+          this.rebuild();
+        },
+      }));
     } else if (this.tab === 'buy') {
       const stock = shopStock(st);
       items = stock.map((d) => ({
@@ -158,6 +176,7 @@ export class ShopPanel implements Modal {
   }
 
   update(): void {
+    const TABS = tabsNow();
     const i = TABS.indexOf(this.tab);
     if (ctx.input.consume('left')) this.setTab(TABS[(i + TABS.length - 1) % TABS.length]);
     if (ctx.input.consume('right')) this.setTab(TABS[(i + 1) % TABS.length]);

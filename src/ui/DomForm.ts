@@ -6,7 +6,9 @@ import { ctx } from '../core/ctx';
 export interface Field {
   key: string;
   label: string;
-  type?: 'text' | 'password' | 'number';
+  type?: 'text' | 'password' | 'number' | 'select';
+  /** Untuk type 'select': pilihan [nilai, teks]. */
+  options?: [string, string][];
   value?: string;
   placeholder?: string;
   maxLength?: number;
@@ -20,6 +22,11 @@ const CSS = `
 .lm-box{background:#2a1f3d;border:3px solid #f2e6c9;box-shadow:0 0 0 3px #120c1a;padding:14px;width:min(320px,calc(100vw - 32px));box-sizing:border-box}
 .lm-box h3{margin:0 0 10px;color:#f7c948;font-size:16px}
 .lm-box label{display:block;margin:8px 0 3px;font-size:13px;color:#cfe8c0}
+.lm-box select{width:100%;box-sizing:border-box;font:bold 16px monospace;padding:7px;background:#120c1a;color:#fff;border:2px solid #6b5a8a;border-radius:0}
+.lm-log{max-height:min(60vh,420px);overflow:auto;font-size:13px;line-height:1.35}
+.lm-log div{padding:4px 0;border-bottom:1px solid #4a3d66}
+.lm-log .me{color:#ffd28a}
+.lm-log small{color:#9f93b8;font-size:11px}
 .lm-box input{width:100%;box-sizing:border-box;font:bold 16px monospace;padding:7px;background:#120c1a;color:#fff;border:2px solid #6b5a8a;outline:none;border-radius:0}
 .lm-box input:focus{border-color:#f7c948}
 .lm-err{color:#ff8a7a;font-size:13px;min-height:1em;margin-top:8px}
@@ -72,10 +79,24 @@ export function domForm(
     const h = document.createElement('h3');
     h.textContent = title;
     box.appendChild(h);
-    const inputs: Record<string, HTMLInputElement> = {};
+    const inputs: Record<string, HTMLInputElement | HTMLSelectElement> = {};
     for (const f of fields) {
       const lab = document.createElement('label');
       lab.textContent = f.label;
+      if (f.type === 'select') {
+        const sel = document.createElement('select');
+        for (const [v, t] of f.options ?? []) {
+          const o = document.createElement('option');
+          o.value = v;
+          o.textContent = t;
+          sel.appendChild(o);
+        }
+        sel.value = f.value ?? f.options?.[0]?.[0] ?? '';
+        lab.appendChild(sel);
+        box.appendChild(lab);
+        inputs[f.key] = sel;
+        continue;
+      }
       const inp = document.createElement('input');
       inp.type = f.type ?? 'text';
       inp.value = f.value ?? '';
@@ -174,4 +195,53 @@ export function chatInput(onSend: (text: string) => void, onClose: () => void): 
   document.body.appendChild(wrap);
   open = wrap;
   inp.focus();
+}
+
+/** Daftar teks hanya-baca (catatan kejadian). */
+export function domList(title: string, rows: { text: string; sub?: string; mine?: boolean }[]): Promise<void> {
+  ensureCss();
+  open?.remove();
+  return new Promise((resolve) => {
+    const ov = document.createElement('div');
+    ov.className = 'lm-ov';
+    const box = document.createElement('div');
+    box.className = 'lm-box';
+    const h = document.createElement('h3');
+    h.textContent = title;
+    const list = document.createElement('div');
+    list.className = 'lm-log';
+    if (!rows.length) list.textContent = 'Belum ada kejadian.';
+    for (const r of rows) {
+      const d = document.createElement('div');
+      if (r.mine) d.className = 'me';
+      d.textContent = r.text;
+      if (r.sub) {
+        const sm = document.createElement('small');
+        sm.textContent = ` ${r.sub}`;
+        d.appendChild(sm);
+      }
+      list.appendChild(d);
+    }
+    const row = document.createElement('div');
+    row.className = 'lm-row';
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.textContent = 'Tutup';
+    row.appendChild(ok);
+    box.append(h, list, row);
+    ov.appendChild(box);
+    const done = () => {
+      ov.remove();
+      if (open === ov) open = null;
+      resolve();
+    };
+    ok.onclick = done;
+    ov.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') done();
+    });
+    isolate(ov);
+    document.body.appendChild(ov);
+    open = ov;
+    setTimeout(() => ok.focus(), 30);
+  });
 }

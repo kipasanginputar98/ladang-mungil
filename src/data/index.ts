@@ -5,6 +5,7 @@ import balanceJson from './balance.json';
 import npcJson from './npc.json';
 import mapJson from './map.json';
 import animalsJson from './animals.json';
+import onlineJson from './online.json';
 
 export type SeasonId = 'semi' | 'panas' | 'gugur' | 'dingin';
 
@@ -202,3 +203,32 @@ export interface MapDef {
 export const MAP: MapDef = mapJson as MapDef;
 export const REGIONS: RegionDef[] = MAP.objects.regions;
 export const REGION_BY_ID: Record<string, RegionDef> = Object.fromEntries(REGIONS.map((r) => [r.id, r]));
+
+// ---------- aturan mode online ----------
+
+export interface DefenseDef {
+  id: 'scarecrow' | 'fence' | 'dog';
+  name: string;
+  price: number;
+  failChance?: number;
+  gardenCap?: number;
+  desc: string;
+}
+
+export const ONLINE = onlineJson as unknown as {
+  yields: Record<string, number>;
+  ripe: { qualityDropDays: number; qualityFactor: number; witherDays: number };
+  steal: {
+    defaultExclusiveMin: number;
+    maxExclusiveMin: number;
+    cooldownMs: number;
+    perThiefPerGardenDaily: number;
+    perGardenDaily: number;
+    newPlayerImmunityMs: number;
+    catchRadiusTiles: number;
+    fine: number;
+    maxFailChance: number;
+  };
+  defense: DefenseDef[];
+  logSize: number;
+};

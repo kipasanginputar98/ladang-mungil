@@ -258,6 +258,8 @@ export class FarmScene extends Phaser.Scene {
         const who = s.owners?.[id];
         str = who ? `Kebun ${who}` : 'Kavling kosong';
         if (id === myRegionId(s)) str = 'Kebunmu';
+        const d = ctx.net.defenses?.[id];
+        if (who && d && (d.scarecrow || d.fence || d.dog)) str += ' (dijaga)';
       } else if (id !== 'main') str = 'Kavling (mode online)';
       label.setText(str).setVisible(str !== '');
     }
@@ -552,6 +554,19 @@ export class FarmScene extends Phaser.Scene {
         });
         tool();
         break;
+      case 'steal-try':
+        tool();
+        break;
+      case 'steal': {
+        const sx = o.x * TILE + TILE / 2;
+        const sy = o.y * TILE + TILE / 2;
+        ctx.audio.play('harvest');
+        this.burst(sx, sy - 4, 0xd0b0ff, 8, 'px', 10);
+        if (mine) this.flyIcon(sx, sy - 6, `icon_${o.item}`);
+        this.floatText(sx, sy - 10, o.msg, '#e2c8ff');
+        this.refreshTile(o.x, o.y);
+        break;
+      }
       case 'till':
         ctx.audio.play('hoe');
         tool();

@@ -1,18 +1,24 @@
 // Room Colyseus: satu dunia ladang bersama. Server authoritative: client hanya mengirim aksi.
 import { Room, ServerError, type Client } from 'colyseus';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { BALANCE, MAP, NPC, ITEMS, FEED } from '../../src/data';
+import { BALANCE, MAP, NPC, ITEMS, FEED, ONLINE } from '../../src/data';
 import { TILE } from '../../src/config';
 import { resolveAction, isBlocked, inRect, type Outcome } from '../../src/systems/ActionSystem';
 import { buy, sellAt } from '../../src/systems/EconomySystem';
 import { buyAnimal, upgradePen } from '../../src/systems/AnimalSystem';
-import { swap } from '../../src/systems/InventorySystem';
+import { addItem, canFit, swap } from '../../src/systems/InventorySystem';
+import { regionAtField } from '../../src/systems/RegionSystem';
+import { isRipe } from '../../src/systems/FarmSystem';
+import { applySteal, canSteal, freshLog, rollSteal } from '../../src/systems/StealSystem';
 import { DialogRunner } from '../../src/systems/DialogSystem';
 import { sanitizeChat, sanitizeCode, sanitizeName, sanitizePlayerId, sanitizeRoomName } from './sanitize';
 import { RateLimiter } from './rateLimit';
 import { loadWorld, saveWorld } from './storage';
 import {
+  addLog,
   catchUp,
+  dayKey,
+  defenses,
   clearRegionPlots,
   endWorldDay,
   freeRegion,
@@ -52,6 +58,8 @@ interface Live {
   asleep: boolean;
   away: boolean;
   dialog: DialogRunner | null;
+  /** Waktu terakhir pemain melihat notifikasi (awal sesi = lastSeen tersimpan). */
+  seenAt: number;
 }
 
 const PLAYER_SPEED = BALANCE.playerSpeed;
@@ -68,6 +76,7 @@ export class FarmRoom extends Room {
     chat: { perSec: 0.5, burst: 4 },
     dialog: { perSec: 4, burst: 8 },
     mod: { perSec: 1, burst: 5 },
+    steal: { perSec: 0.5, burst: 1 },
   });
   /** Pemain yang dikeluarkan pemilik: id -> boleh masuk lagi setelah waktu ini. */
   private kicked = new Map<string, number>();
@@ -113,6 +122,7 @@ export class FarmRoom extends Room {
     this.onMessage('sleep', (c, m) => this.onSleep(c, m));
     this.onMessage('chat', (c, m) => this.onChat(c, m));
     this.onMessage('mod', (c, m) => this.onMod(c, m));
+    this.onMessage('log', (c, m) => this.onLog(c, m));
     this.onMessage('*', () => {}); // abaikan pesan tak dikenal
   }
 
@@ -152,8 +162,9 @@ export class FarmRoom extends Room {
     }
     if (!this.world.ownerId) this.world.ownerId = a.id;
     p.name = a.name;
+    const seenAt = p.lastSeen;
     p.lastSeen = Date.now();
-    this.live.set(client.sessionId, { client, p, lastMoveAt: Date.now(), asleep: false, away: false, dialog: null });
+    this.live.set(client.sessionId, { client, p, lastMoveAt: Date.now(), asleep: false, away: false, dialog: null, seenAt });
     // 'welcome' dikirim saat client mengirim 'hello' (setelah handler pesannya siap)
     this.broadcast('pjoin', { sid: client.sessionId, name: p.name, skin: p.skin, x: p.x, y: p.y, f: p.facing }, { except: client });
     this.sys(`${p.name} bergabung.`);
@@ -179,7 +190,10 @@ export class FarmRoom extends Room {
       players: [...this.live.entries()]
         .filter(([sid]) => sid !== client.sessionId)
         .map(([sid, o]) => ({ sid, name: o.p.name, skin: o.p.skin, x: o.p.x, y: o.p.y, f: o.p.facing })),
+      // kejadian yang melibatkan pemain ini selama dia offline
+      notices: this.world.log.filter((e) => e.at > l.seenAt && e.ids.includes(p.id)).map((e) => e.text),
     });
+    l.seenAt = Date.now();
   }
 
   /** Server dimatikan (SIGTERM saat redeploy): simpan dulu, lalu putuskan semua pemain. */
@@ -376,6 +390,8 @@ export class FarmRoom extends Room {
     }
     const sel = Number(m?.sel);
     if (Number.isInteger(sel) && sel >= 0 && sel < BALANCE.hotbarSize) l.p.selected = sel;
+    const reg = regionAtField(tx, ty);
+    if (reg && reg.id !== l.p.region && isRipe(view(this.world, l.p), tx, ty)) return this.onSteal(l, tx, ty, m.rid);
     const v = view(this.world, l.p);
     const uid = typeof m.uid === 'string' ? m.uid.slice(0, 40) : null;
     const before = this.snapshotArea(tx, ty);
@@ -457,6 +473,17 @@ export class FarmRoom extends Room {
       case 'upgrade':
         err = upgradePen(v);
         break;
+      case 'buyDefense': {
+        const d = ONLINE.defense.find((x) => x.id === id);
+        if (!d) err = 'Barang tidak dijual.';
+        else if (l.p.defense[d.id]) err = 'Kamu sudah punya ini.';
+        else if (v.gold < d.price) err = 'Uang tidak cukup.';
+        else {
+          v.gold -= d.price;
+          l.p.defense[d.id] = true;
+        }
+        break;
+      }
       default:
         err = 'Perintah tidak dikenal.';
     }
@@ -467,7 +494,85 @@ export class FarmRoom extends Room {
       this.broadcast('herd', this.herdOf(l.p));
       if (m.op === 'buyAnimal') this.sys(`${l.p.name} membeli ${l.p.animals[l.p.animals.length - 1]?.name ?? 'hewan'}.`);
     }
+    if (!err && m.op === 'buyDefense') {
+      this.broadcast('defenses', defenses(this.world));
+      this.sys(`${l.p.name} memasang ${ONLINE.defense.find((x) => x.id === id)?.name.toLowerCase()} di kebunnya.`);
+    }
     if (!err) this.dirty = true;
+  }
+
+  /** Percobaan mengambil hasil kebun orang lain. Semua aturan dicek di sini (server). */
+  private onSteal(l: Live, tx: number, ty: number, rid: unknown) {
+    const c = l.client;
+    const fail = (msg: string) => c.send('outcome', { rid, tx, ty, o: { t: 'fail', msg }, area: this.area(tx, ty) });
+    if (!this.limiter.allow(c.sessionId, 'steal')) return fail('Pelan-pelan...');
+    const reg = regionAtField(tx, ty)!;
+    const owner = Object.values(this.world.players).find((p) => p.region === reg.id) ?? null;
+    const now = Date.now();
+    const day = dayKey(this.world);
+    const thief = l.p;
+    thief.theft = freshLog(day, thief.theft);
+    if (owner) owner.theft = freshLog(day, owner.theft);
+    const crop = this.world.plots[`${tx},${ty}`]?.crop;
+    const err = canSteal({
+      now,
+      rules: this.world.settings,
+      crop,
+      thiefId: thief.id,
+      ownerId: owner?.id ?? null,
+      ownerJoinedAt: owner?.joinedAt ?? 0,
+      ownerDefense: owner?.defense ?? {},
+      thiefLog: thief.theft,
+      ownerLog: owner?.theft ?? freshLog(day),
+    });
+    if (err || !owner || !crop) return fail(err ?? 'Tidak bisa.');
+    const item = `crop_${crop.id}`;
+    const v = view(this.world, thief);
+    if (!canFit(v, item, 1)) return fail('Tas penuh!');
+    const ownerLive = [...this.live.values()].find((x) => x.p.id === owner.id && !x.away);
+    const near = !!ownerLive && this.near(owner, tx, ty, ONLINE.steal.catchRadiusTiles);
+    const roll = rollSteal(owner.defense, near, Math.random());
+    thief.theft.lastStealAt = now;
+    const itemName = ITEMS[item].name;
+    const notify = (text: string, to: PlayerData) => {
+      for (const x of this.live.values()) if (x.p.id === to.id && !x.away) x.client.send('notice', { text });
+    };
+    this.dirty = true;
+    if (roll === 'caught') {
+      const fine = Math.min(thief.gold, ONLINE.steal.fine);
+      thief.gold -= fine;
+      owner.gold += fine;
+      addLog(this.world, `${thief.name} tertangkap basah di kebun ${owner.name} dan membayar denda ${fine}G.`, [thief.id, owner.id], ONLINE.logSize);
+      this.sendMe(l);
+      if (ownerLive) this.sendMe(ownerLive);
+      notify(`Kamu memergoki ${thief.name} di kebunmu! Dia membayar denda ${fine}G.`, owner);
+      return fail(`Ketahuan ${owner.name}! Kamu membayar denda ${fine}G.`);
+    }
+    if (roll === 'blocked') {
+      const by = owner.defense.dog ? 'Anjing penjaga menggonggong' : 'Orang-orangan sawah membuatmu ragu';
+      addLog(this.world, `Pertahanan kebun ${owner.name} menggagalkan ${thief.name}.`, [thief.id, owner.id], ONLINE.logSize);
+      notify(`Pertahanan kebunmu menggagalkan ${thief.name}.`, owner);
+      return fail(`${by}. Gagal mengambil.`);
+    }
+    const before = this.snapshotArea(tx, ty);
+    applySteal(crop, thief.theft, owner.theft, owner.id, now);
+    addItem(v, item, 1);
+    writeBack(v, this.world, thief);
+    this.sendMe(l);
+    addLog(this.world, `${thief.name} mengambil 1 ${itemName} dari kebun ${owner.name}.`, [thief.id, owner.id], ONLINE.logSize);
+    notify(`${thief.name} mengambil 1 ${itemName} dari kebunmu!`, owner);
+    const o = { t: 'steal', x: tx, y: ty, item, msg: `+1 ${itemName}` };
+    c.send('outcome', { rid, tx, ty, o, area: this.area(tx, ty) });
+    this.broadcast('fx', { sid: c.sessionId, tx, ty, o }, { except: c });
+    const plots = this.diffArea(tx, ty, before);
+    if (Object.keys(plots).length) this.broadcast('plots', plots, { except: c });
+  }
+
+  /** Catatan kejadian room (terbaru dulu). */
+  private onLog(c: Client, m: { rid?: number }) {
+    const l = this.live.get(c.sessionId);
+    if (!l || !this.limiter.allow(c.sessionId, 'mod')) return c.send('res', { rid: m?.rid, err: 'Terlalu cepat.' });
+    c.send('res', { rid: m?.rid, err: null, log: [...this.world.log].reverse().map((e) => ({ at: e.at, text: e.text, mine: e.ids.includes(l.p.id) })) });
   }
 
   private onInv(c: Client, m: { op?: string; a?: number; b?: number; i?: number }) {

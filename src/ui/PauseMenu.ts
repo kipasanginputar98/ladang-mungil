@@ -4,7 +4,7 @@ import { ctx } from '../core/ctx';
 import { bus, EV } from '../core/events';
 import { saveGame } from '../systems/SaveSystem';
 import { recoveryCode } from '../net/config';
-import { domForm } from './DomForm';
+import { domForm, domList } from './DomForm';
 import { fpsVisible, toggleFps } from './display';
 import { ListMenu, type ListItem } from './ListMenu';
 import type { Area, Modal } from './Modal';
@@ -70,6 +70,7 @@ export class PauseMenu implements Modal {
     const items: ListItem[] = [{ label: 'Lanjut main', onSelect: () => this.onClose() }];
     if (net) {
       items.push({ label: `Room: ${net.code}`, right: net.isPrivate ? 'privat' : 'publik', onSelect: () => bus.emit(EV.TOAST, `Bagikan kode ${net.code} ke teman supaya bisa bergabung.`) });
+      items.push({ label: 'Catatan kejadian', onSelect: () => void this.showLog() });
       items.push({ label: 'Kode pemulihan akun', onSelect: () => void this.showRecovery() });
       if (net.isOwner) items.push({ label: 'Kelola room', right: 'pemilik', onSelect: () => void this.openManage() });
     } else
@@ -97,6 +98,19 @@ export class PauseMenu implements Modal {
       { label: net ? 'Keluar dari room' : 'Simpan & ke menu', onSelect: () => bus.emit(EV.QUIT_TO_MENU) },
     );
     return items;
+  }
+
+  private async showLog(): Promise<void> {
+    const r = await this.call('log', {});
+    if (!r) return;
+    const st = ctx.net?.settings;
+    const rows = ((r.log as { at: number; text: string; mine: boolean }[]) ?? []).map((e) => ({
+      text: e.text,
+      mine: e.mine,
+      sub: new Date(e.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
+    }));
+    const head = st ? `Pencurian: ${st.allowSteal ? 'diizinkan' : 'dimatikan'} · masa panen pemilik ${st.exclusiveMin} menit` : '';
+    await domList('Catatan kejadian', head ? [{ text: head, sub: '' }, ...rows] : rows);
   }
 
   private async showRecovery(): Promise<void> {

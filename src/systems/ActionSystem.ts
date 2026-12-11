@@ -6,7 +6,7 @@ import { getPlot, harvest, isField, isRipe, plant, till, water } from './FarmSys
 import { removeAt, selectedSlot } from './InventorySystem';
 import { ship } from './EconomySystem';
 import { fillTrough, interactAnimal, type AnimalInteract } from './AnimalSystem';
-import { fieldDenied, myRegion, ownerName, regionAtPen } from './RegionSystem';
+import { fieldDenied, myRegion, ownerName, regionAtField, regionAtPen } from './RegionSystem';
 
 type Rect = { x: number; y: number; w: number; h: number };
 export const inRect = (r: Rect, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
@@ -23,6 +23,8 @@ export type Outcome =
   | { t: 'till'; x: number; y: number; msg?: string }
   | { t: 'water'; x: number; y: number }
   | { t: 'plant'; x: number; y: number }
+  | { t: 'steal-try'; x: number; y: number }
+  | { t: 'steal'; x: number; y: number; item: string; msg: string }
   | { t: 'fail'; msg: string }
   | { t: 'toast'; msg: string }
   | { t: 'none' };
@@ -113,7 +115,12 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
         if (!r.ok) return tiles.length ? { t: 'harvest', tiles } : { t: 'fail', msg: r.msg };
         tiles.push({ x, y, item: r.item ?? '', msg: r.msg ?? '' });
       }
-    if (!tiles.length) return { t: 'fail', msg: fieldDenied(s, tx, ty) ?? 'Belum ada yang siap panen di sini.' };
+    if (!tiles.length) {
+      // mode online: tanaman matang di kebun orang lain = percobaan mengambil (server yang memutuskan)
+      if (s.owners && isRipe(s, tx, ty) && fieldDenied(s, tx, ty) && regionAtField(tx, ty) && s.owners[regionAtField(tx, ty)!.id])
+        return { t: 'steal-try', x: tx, y: ty };
+      return { t: 'fail', msg: fieldDenied(s, tx, ty) ?? 'Belum ada yang siap panen di sini.' };
+    }
     return { t: 'harvest', tiles };
   }
 

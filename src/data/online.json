@@ -1,0 +1,27 @@
+{
+  "_doc": "Aturan khusus mode online (kebun per pemain, masa panen, pencurian). Ubah angka di sini tanpa menyentuh kode. Waktu dalam milidetik nyata kecuali disebut lain.",
+  "yields": { "lobak": 3, "tomat": 2, "jagung": 2 },
+  "ripe": {
+    "_doc": "Hari game setelah matang: hari ke-1 hasil turun ke 75% (dibulatkan ke bawah, minimal 1), hari ke-2 layu.",
+    "qualityDropDays": 1,
+    "qualityFactor": 0.75,
+    "witherDays": 2
+  },
+  "steal": {
+    "defaultExclusiveMin": 10,
+    "maxExclusiveMin": 60,
+    "cooldownMs": 30000,
+    "perThiefPerGardenDaily": 6,
+    "perGardenDaily": 12,
+    "newPlayerImmunityMs": 3600000,
+    "catchRadiusTiles": 6,
+    "fine": 50,
+    "maxFailChance": 0.75
+  },
+  "defense": [
+    { "id": "scarecrow", "name": "Orang-orangan sawah", "price": 250, "failChance": 0.25, "desc": "Pencuri gagal 25%." },
+    { "id": "fence", "name": "Pagar kuat", "price": 800, "gardenCap": 6, "desc": "Batas dicuri per hari jadi 6." },
+    { "id": "dog", "name": "Anjing penjaga", "price": 2000, "failChance": 0.5, "desc": "Pencuri gagal 50%." }
+  ],
+  "logSize": 30
+}

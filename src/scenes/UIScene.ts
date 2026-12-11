@@ -166,8 +166,14 @@ export class UIScene extends Phaser.Scene {
       this.roomInfo = text(this, L, Tp + this.hud.height + 2 * s, '', s, { size: 0.8, color: '#cfe8ff' });
       this.fixed.push(this.roomInfo);
       this.chatY = Tp + this.hud.height + 12 * s;
+      // tata ulang (mis. layar diputar): buat ulang baris chat dengan ukuran baru, jangan dibuang
+      const old = this.chatLines.map((c) => ({ str: c.t.text, color: c.t.style.color, until: c.until }));
       this.chatLines.forEach((c) => c.t.destroy());
-      this.chatLines = [];
+      this.chatLines = old.map((o) => ({
+        t: text(this, this.area.x, 0, o.str, s, { size: 0.8, color: String(o.color), wrap: Math.min(this.area.w * 0.6, 160 * s) }).setDepth(150),
+        until: o.until,
+      }));
+      this.layoutChat();
       this.netBanner = text(this, w / 2, h / 2, '', s, { color: '#ffd28a', align: 'center', wrap: w - 40 })
         .setOrigin(0.5)
         .setDepth(300)
