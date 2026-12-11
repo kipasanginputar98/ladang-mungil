@@ -30,3 +30,41 @@ export async function worldExists(code: string): Promise<boolean> {
     return false;
   }
 }
+
+export interface SavedSummary {
+  code: string;
+  name: string;
+  isPrivate: boolean;
+  hasPassword: boolean;
+  maxClients: number;
+  players: number;
+  savedAt: number;
+}
+
+/** Ringkasan semua dunia tersimpan (dipakai untuk daftar room publik yang sedang tidak berjalan). */
+export async function listWorlds(): Promise<SavedSummary[]> {
+  let files: string[] = [];
+  try {
+    files = (await fs.readdir(DIR)).filter((f) => f.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  const out: SavedSummary[] = [];
+  for (const f of files) {
+    try {
+      const w = JSON.parse(await fs.readFile(path.join(DIR, f), 'utf8')) as WorldData;
+      out.push({
+        code: w.code,
+        name: w.name,
+        isPrivate: !!w.isPrivate,
+        hasPassword: !!w.passwordHash,
+        maxClients: w.maxClients,
+        players: Object.keys(w.players ?? {}).length,
+        savedAt: w.savedAt ?? w.createdAt ?? 0,
+      });
+    } catch {
+      /* file rusak: lewati */
+    }
+  }
+  return out;
+}

@@ -25,15 +25,50 @@ function store(): Storage | null {
   }
 }
 
-/** Id acak yang tetap di perangkat ini, supaya server mengenali pemain yang kembali. */
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CODE_RE = /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/;
+const LEGACY_RE = /^[a-zA-Z0-9-]{8,40}$/;
+
+function newCode(): string {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  const c = Array.from(b, (x) => CODE_CHARS[x % CODE_CHARS.length]).join('');
+  return `${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8, 12)}-${c.slice(12)}`;
+}
+
+/**
+ * Token pemain yang tetap di perangkat ini, supaya server mengenali pemain yang kembali.
+ * Token ini sekaligus kode pemulihan (format XXXX-XXXX-XXXX-XXXX). Token lama (uuid) tetap dipakai.
+ */
 export function playerId(): string {
   const st = store();
   let id = st?.getItem('lm-player-id') ?? '';
-  if (!/^[a-zA-Z0-9-]{8,64}$/.test(id)) {
-    id = crypto.randomUUID ? crypto.randomUUID() : `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  if (!LEGACY_RE.test(id)) {
+    id = newCode();
     st?.setItem('lm-player-id', id);
   }
   return id;
+}
+
+/** Kode pemulihan = token pemain. Simpan baik-baik untuk dipakai di perangkat/browser lain. */
+export const recoveryCode = playerId;
+
+/** Rapikan kode yang diketik pemain; null kalau formatnya salah. */
+export function normalizeRecovery(raw: string): string | null {
+  const t = raw.trim();
+  const up = t.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (up.length === 16 && /^[A-Z2-9]+$/.test(up)) {
+    const c = `${up.slice(0, 4)}-${up.slice(4, 8)}-${up.slice(8, 12)}-${up.slice(12)}`;
+    if (CODE_RE.test(c)) return c;
+  }
+  // token lama berbentuk uuid
+  if (/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(t)) return t.toLowerCase();
+  return null;
+}
+
+/** Pakai kode pemulihan: perangkat ini menjadi pemain yang sama di semua room. */
+export function restoreAccount(code: string): void {
+  store()?.setItem('lm-player-id', code);
 }
 
 export function playerName(): string {

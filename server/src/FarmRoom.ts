@@ -12,7 +12,12 @@ import { sanitizeChat, sanitizeCode, sanitizeName, sanitizePlayerId, sanitizeRoo
 import { RateLimiter } from './rateLimit';
 import { loadWorld, saveWorld } from './storage';
 import {
+  catchUp,
+  clearRegionPlots,
   endWorldDay,
+  freeRegion,
+  herds,
+  migrateWorld,
   newPlayer,
   newWorld,
   privateData,
@@ -62,25 +67,33 @@ export class FarmRoom extends Room {
     shop: { perSec: 8, burst: 12 },
     chat: { perSec: 0.5, burst: 4 },
     dialog: { perSec: 4, burst: 8 },
+    mod: { perSec: 1, burst: 5 },
   });
+  /** Pemain yang dikeluarkan pemilik: id -> boleh masuk lagi setelah waktu ini. */
+  private kicked = new Map<string, number>();
   private timeAcc = 0;
   private snapAcc = 0;
   private lastTimeBroadcast = 0;
   private dirty = false;
   private saveTimer?: ReturnType<typeof setInterval>;
   private ending = false;
+  private shuttingDown = false;
 
   async onCreate(options: Record<string, unknown>) {
     const resumeCode = sanitizeCode(options.code);
     if (options.resume && resumeCode) {
       const saved = await loadWorld(resumeCode);
       if (!saved) throw new ServerError(404, 'Room dengan kode itu tidak ditemukan.');
-      this.world = saved;
+      this.world = migrateWorld(saved as unknown as Record<string, unknown>);
+      // waktu berjalan saat room kosong (maks. beberapa hari, kerusakan dibatasi)
+      const days = catchUp(this.world);
+      if (days > 0) this.dirty = true;
     } else {
       const isPrivate = !!options.isPrivate;
       const pw = typeof options.password === 'string' && options.password.length > 0 ? options.password.slice(0, 64) : null;
       const max = Math.max(2, Math.min(8, Number(options.maxPlayers) || 4));
       this.world = newWorld(makeCode(), sanitizeRoomName(options.roomName), isPrivate, max, pw ? hashPassword(pw) : null);
+      this.applySettings(options);
     }
     this.roomId = this.world.code;
     this.maxClients = this.world.maxClients;
@@ -99,6 +112,7 @@ export class FarmRoom extends Room {
     this.onMessage('choose', (c, m) => this.onChoose(c, m));
     this.onMessage('sleep', (c, m) => this.onSleep(c, m));
     this.onMessage('chat', (c, m) => this.onChat(c, m));
+    this.onMessage('mod', (c, m) => this.onMod(c, m));
     this.onMessage('*', () => {}); // abaikan pesan tak dikenal
   }
 
@@ -111,6 +125,9 @@ export class FarmRoom extends Room {
       const pw = typeof options.password === 'string' ? options.password : '';
       if (!checkPassword(pw, this.world.passwordHash)) throw new ServerError(403, 'Password salah.');
     }
+    const kickedUntil = this.kicked.get(id) ?? 0;
+    if (kickedUntil > Date.now()) throw new ServerError(403, 'Kamu dikeluarkan dari room ini oleh pemiliknya.');
+    if (!this.world.players[id] && !freeRegion(this.world, !this.world.ownerId)) throw new ServerError(403, 'Semua kavling di room ini sudah ada pemiliknya.');
     return { id, name: sanitizeName(options.name) };
   }
 
@@ -124,10 +141,18 @@ export class FarmRoom extends Room {
     }
     let p = this.world.players[a.id];
     if (!p) {
-      p = newPlayer(a.id, a.name, Object.keys(this.world.players).length % 4);
+      const region = freeRegion(this.world, !this.world.ownerId);
+      if (!region) {
+        client.leave(4003);
+        return;
+      }
+      p = newPlayer(a.id, a.name, Object.keys(this.world.players).length % 4, region);
       this.world.players[a.id] = p;
+      this.broadcast('owners', { owners: publicWorld(this.world).owners, herds: herds(this.world) }, { except: client });
     }
+    if (!this.world.ownerId) this.world.ownerId = a.id;
     p.name = a.name;
+    p.lastSeen = Date.now();
     this.live.set(client.sessionId, { client, p, lastMoveAt: Date.now(), asleep: false, away: false, dialog: null });
     // 'welcome' dikirim saat client mengirim 'hello' (setelah handler pesannya siap)
     this.broadcast('pjoin', { sid: client.sessionId, name: p.name, skin: p.skin, x: p.x, y: p.y, f: p.facing }, { except: client });
@@ -147,6 +172,7 @@ export class FarmRoom extends Room {
       isPrivate: this.world.isPrivate,
       maxClients: this.world.maxClients,
       skin: p.skin,
+      isOwner: this.world.ownerId === p.id,
       world: publicWorld(this.world),
       me: privateData(p),
       pos: { x: p.x, y: p.y, f: p.facing },
@@ -156,9 +182,17 @@ export class FarmRoom extends Room {
     });
   }
 
+  /** Server dimatikan (SIGTERM saat redeploy): simpan dulu, lalu putuskan semua pemain. */
+  async onBeforeShutdown() {
+    this.shuttingDown = true;
+    await this.persist(true);
+    this.disconnect();
+  }
+
   onDrop(client: Client) {
     const l = this.live.get(client.sessionId);
     if (l) l.away = true;
+    if (this.shuttingDown) return;
     // beri waktu 30 detik untuk menyambung ulang (sinyal HP putus, pindah jaringan, dsb.)
     this.allowReconnection(client, 30);
   }
@@ -177,6 +211,7 @@ export class FarmRoom extends Room {
     this.live.delete(client.sessionId);
     this.limiter.forget(client.sessionId);
     if (l) {
+      l.p.lastSeen = Date.now();
       this.broadcast('pleave', { sid: client.sessionId });
       this.sys(`${l.p.name} keluar.`);
     }
@@ -198,11 +233,25 @@ export class FarmRoom extends Room {
   private async persist(force = false) {
     if (!this.dirty && !force) return;
     this.dirty = false;
+    this.world.savedAt = Date.now();
+    for (const l of this.live.values()) if (!l.away) l.p.lastSeen = this.world.savedAt;
     try {
       await saveWorld(this.world);
     } catch (e) {
       console.error('Gagal menyimpan dunia', this.world.code, e);
     }
+  }
+
+  private herdOf(p: PlayerData) {
+    return { region: p.region, animals: p.animals, pen: p.pen };
+  }
+
+  /** Pengaturan room dari form buat room / menu pemilik. Nilai di luar batas dipotong. */
+  private applySettings(o: Record<string, unknown>) {
+    const st = this.world.settings;
+    if (typeof o.allowSteal === 'boolean') st.allowSteal = o.allowSteal;
+    const ex = Number(o.exclusiveMin);
+    if (o.exclusiveMin !== undefined && Number.isFinite(ex)) st.exclusiveMin = Math.max(0, Math.min(60, Math.round(ex)));
   }
 
   private sys(text: string) {
@@ -270,8 +319,8 @@ export class FarmRoom extends Room {
           earned: r.earned[l.p.id] ?? 0,
           fainted: fainted.has(l.p.id),
           seasonChanged: r.seasonChanged,
-          produced: r.produced,
-          hungry: r.hungry,
+          produced: r.produced[l.p.id] ?? 0,
+          hungry: r.hungry[l.p.id] ?? 0,
           grown: r.grown,
         },
       });
@@ -335,14 +384,14 @@ export class FarmRoom extends Room {
     this.sendMe(l);
     // 'area' = keadaan petak 3x3 versi server, supaya prediksi client bisa dikoreksi
     const fix: Record<string, unknown> = { rid: m.rid, tx, ty, o, area: this.area(tx, ty) };
-    if (o.t === 'fail' || o.t === 'toast' || o.t === 'none') fix.herd = { animals: this.world.animals, pen: this.world.pen };
+    if (o.t === 'fail' || o.t === 'toast' || o.t === 'none') fix.herd = this.herdOf(l.p);
     c.send('outcome', fix);
     // kabari pemain lain: efek visual + perubahan dunia
     if (o.t !== 'fail' && o.t !== 'none' && o.t !== 'toast') {
       this.broadcast('fx', { sid: c.sessionId, tx, ty, o }, { except: c });
       const plots = this.diffArea(tx, ty, before);
       if (Object.keys(plots).length) this.broadcast('plots', plots, { except: c });
-      if (o.t === 'animal' || o.t === 'trough') this.broadcast('herd', { animals: this.world.animals, pen: this.world.pen });
+      if (o.t === 'animal' || o.t === 'trough') this.broadcast('herd', this.herdOf(l.p));
       this.dirty = true;
     }
   }
@@ -415,8 +464,8 @@ export class FarmRoom extends Room {
     this.sendMe(l); // 'me' dulu, supaya client sudah punya uang/tas terbaru saat menerima 'res'
     reply(err, { earned });
     if (!err && (m.op === 'buyAnimal' || m.op === 'upgrade')) {
-      this.broadcast('herd', { animals: this.world.animals, pen: this.world.pen });
-      if (m.op === 'buyAnimal') this.sys(`${l.p.name} membeli ${this.world.animals[this.world.animals.length - 1]?.name ?? 'hewan'}.`);
+      this.broadcast('herd', this.herdOf(l.p));
+      if (m.op === 'buyAnimal') this.sys(`${l.p.name} membeli ${l.p.animals[l.p.animals.length - 1]?.name ?? 'hewan'}.`);
     }
     if (!err) this.dirty = true;
   }
@@ -481,6 +530,70 @@ export class FarmRoom extends Room {
     }
     l.asleep = on;
     this.checkAllAsleep();
+  }
+
+  /** Menu pemilik room privat: keluarkan/hapus pemain, kosongkan kavling, ubah pengaturan. */
+  private onMod(c: Client, m: { op?: string; pid?: string; region?: string; allowSteal?: boolean; exclusiveMin?: number; rid?: number }) {
+    const reply = (err: string | null) => c.send('res', { rid: m?.rid, err });
+    const l = this.live.get(c.sessionId);
+    if (!l || l.away) return;
+    if (!this.limiter.allow(c.sessionId, 'mod')) return reply('Terlalu cepat. Coba lagi sebentar.');
+    if (this.world.ownerId !== l.p.id) return reply('Hanya pemilik room yang bisa melakukan ini.');
+    if (m?.op === 'list') {
+      const online = new Set([...this.live.values()].filter((x) => !x.away).map((x) => x.p.id));
+      return c.send('res', {
+        rid: m.rid,
+        err: null,
+        players: Object.values(this.world.players).map((p) => ({ id: p.id, name: p.name, region: p.region, online: online.has(p.id), lastSeen: p.lastSeen })),
+        settings: this.world.settings,
+      });
+    }
+    if (m?.op === 'settings') {
+      this.applySettings(m as Record<string, unknown>);
+      this.broadcast('settings', this.world.settings);
+      this.sys(`Pengaturan room diubah: pencurian ${this.world.settings.allowSteal ? 'diizinkan' : 'dimatikan'}, masa panen pemilik ${this.world.settings.exclusiveMin} menit.`);
+      this.dirty = true;
+      return reply(null);
+    }
+    if (!this.world.isPrivate) return reply('Fitur ini hanya untuk room privat.');
+    const pid = sanitizePlayerId(m?.pid);
+    const target = pid ? this.world.players[pid] : undefined;
+    switch (m?.op) {
+      case 'kick':
+      case 'remove': {
+        if (!target) return reply('Pemain tidak ditemukan.');
+        if (target.id === l.p.id) return reply('Tidak bisa mengeluarkan diri sendiri.');
+        for (const [sid, o] of this.live) {
+          if (o.p.id !== target.id) continue;
+          o.client.send('kicked', { text: m.op === 'remove' ? 'Datamu di room ini dihapus oleh pemilik room.' : 'Kamu dikeluarkan dari room oleh pemiliknya.' });
+          o.client.leave(4001);
+          this.live.delete(sid);
+          this.broadcast('pleave', { sid });
+        }
+        this.kicked.set(target.id, Date.now() + 10 * 60_000);
+        if (m.op === 'remove') {
+          clearRegionPlots(this.world, target.region);
+          delete this.world.players[target.id];
+          this.broadcast('plotsReset', { region: target.region, world: publicWorld(this.world) });
+          this.sys(`${target.name} dihapus dari room. Kavlingnya kosong lagi.`);
+        } else this.sys(`${target.name} dikeluarkan dari room.`);
+        this.dirty = true;
+        this.updateMeta();
+        return reply(null);
+      }
+      case 'reset': {
+        const region = typeof m.region === 'string' ? m.region : target?.region;
+        if (!region || !Object.values(this.world.players).some((p) => p.region === region)) return reply('Kavling tidak ditemukan.');
+        clearRegionPlots(this.world, region);
+        this.broadcast('plotsReset', { region, world: publicWorld(this.world) });
+        const who = Object.values(this.world.players).find((p) => p.region === region);
+        this.sys(`Ladang ${who?.name ?? region} dikosongkan oleh pemilik room.`);
+        this.dirty = true;
+        return reply(null);
+      }
+      default:
+        return reply('Perintah tidak dikenal.');
+    }
   }
 
   private onChat(c: Client, m: { text?: string }) {

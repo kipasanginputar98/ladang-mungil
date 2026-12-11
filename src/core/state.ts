@@ -57,6 +57,10 @@ export interface GameState {
   stats: { harvested: number; earned: number };
   animals: AnimalState[];
   pen: PenState;
+  /** Kavling milik pemain ini (default 'main'). Online: diisi server. */
+  region?: string;
+  /** Nama pemilik tiap kavling (online). */
+  owners?: Record<string, string>;
 }
 
 export function newGameState(): GameState {

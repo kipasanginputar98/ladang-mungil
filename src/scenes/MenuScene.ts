@@ -9,7 +9,7 @@ import { ListMenu, type ListItem } from '../ui/ListMenu';
 import { isTouchDevice, uiScale, worldZoom } from '../ui/layout';
 import { panel, text } from '../ui/widgets';
 import { domForm, domFormOpen } from '../ui/DomForm';
-import { lastRoom, playerName, serverUrl, setPlayerName } from '../net/config';
+import { lastRoom, normalizeRecovery, playerName, recoveryCode, restoreAccount, serverUrl, setPlayerName } from '../net/config';
 import { createRoom, joinRoom, listRooms, netError, type NetSession, type PublicRoom } from '../net/NetSession';
 
 type Page = 'main' | 'single' | 'public' | 'private';
@@ -91,6 +91,7 @@ export class MenuScene extends Phaser.Scene {
         { label: 'Server publik', onSelect: () => this.openPublic() },
         { label: 'Server privat', onSelect: () => this.go('private') },
         { label: `Nama: ${playerName() || '(belum diisi)'}`, onSelect: () => void this.askName() },
+        { label: 'Kode pemulihan akun', onSelect: () => void this.account() },
       ];
       const last = lastRoom();
       if (last) items.splice(1, 0, { label: `Sambung lagi: ${last.name}`, right: last.code, onSelect: () => void this.join(last.code, last.password) });
@@ -130,6 +131,27 @@ export class MenuScene extends Phaser.Scene {
     if (r) setPlayerName(r.name);
     this.build();
     return !!r;
+  }
+
+  /** Lihat kode pemulihan, atau tempel kode dari perangkat lain untuk memakai akun yang sama. */
+  private async account(): Promise<void> {
+    const mine = recoveryCode();
+    let restored = false;
+    const r = await domForm(
+      'Kode pemulihan',
+      [{ key: 'code', label: 'Catat kode ini. Untuk memulihkan akun di HP/browser lain, ganti dengan kodemu lalu tekan Pakai.', value: mine, maxLength: 40 }],
+      'Pakai',
+      (v) => {
+        const c = normalizeRecovery(v.code);
+        if (!c) return 'Format kode salah. Contoh: ABCD-EFGH-JKLM-NPQR';
+        if (c !== mine) {
+          restoreAccount(c);
+          restored = true;
+        }
+        return null;
+      },
+    );
+    this.go('main', r && restored ? 'Akun dipulihkan. Masuk lagi ke room-mu untuk melanjutkan kebunmu.' : '');
   }
 
   private async ensureName(): Promise<boolean> {

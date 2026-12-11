@@ -1,11 +1,12 @@
 // Satu titik untuk "tekan aksi di petak (tx,ty)": dipakai mode offline (lokal) dan server online.
 // Hanya mengubah GameState dan mengembalikan hasil; efek visual/suara diurus FarmScene.
-import { ITEMS, MAP } from '../data';
+import { ITEMS, MAP, REGIONS } from '../data';
 import type { GameState } from '../core/state';
 import { getPlot, harvest, isField, isRipe, plant, till, water } from './FarmSystem';
 import { removeAt, selectedSlot } from './InventorySystem';
 import { ship } from './EconomySystem';
 import { fillTrough, interactAnimal, type AnimalInteract } from './AnimalSystem';
+import { fieldDenied, myRegion, ownerName, regionAtPen } from './RegionSystem';
 
 type Rect = { x: number; y: number; w: number; h: number };
 export const inRect = (r: Rect, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
@@ -36,17 +37,21 @@ export interface ActionHints {
   serverSide?: boolean;
 }
 
+/** Palung kandang kavling mana pun (untuk tabrakan). */
 export function isTrough(tx: number, ty: number): boolean {
-  const t = MAP.objects.pen.trough;
-  return ty === t.y && tx >= t.x && tx < t.x + t.w;
+  return REGIONS.some((r) => {
+    const t = r.pen.trough;
+    return ty === t.y && tx >= t.x && tx < t.x + t.w;
+  });
 }
 
 /** Petak di dunia yang tidak bisa diinjak (pohon, air, pagar, bangunan). */
 export function isBlocked(tx: number, ty: number): boolean {
   const ch = MAP.ground[ty]?.[tx];
   if (!ch || ch === 'T' || ch === '~' || ch === '-' || ch === '|') return true;
-  const { house, shop, bin, pen } = MAP.objects;
-  if (inRect(house, tx, ty) || inRect(shop, tx, ty) || inRect(pen.barn, tx, ty)) return true;
+  const { house, shop, bin } = MAP.objects;
+  if (inRect(house, tx, ty) || inRect(shop, tx, ty)) return true;
+  if (REGIONS.some((r) => r.pen.barn && inRect(r.pen.barn, tx, ty))) return true;
   if (tx === bin.x && ty === bin.y) return true;
   return isTrough(tx, ty);
 }
@@ -60,7 +65,8 @@ function spend(s: GameState, cost: number): boolean {
 const TIRED: Outcome = { t: 'fail', msg: 'Terlalu lelah... pulang dan tidur dulu.' };
 
 export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHints): Outcome {
-  const { house, shop, bin, pen } = MAP.objects;
+  const { house, shop, bin } = MAP.objects;
+  const pen = myRegion(s).pen;
   if (!h.serverSide) {
     if (h.npcNear) return { t: 'npc' };
     if (inRect(house, tx, ty)) return { t: 'sleep' };
@@ -73,6 +79,11 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
     return { t: 'ship', ok: kind === 'crop' || kind === 'product', msg };
   }
   if (isTrough(tx, ty)) {
+    const owner = regionAtPen(tx, ty);
+    if (owner && owner.id !== myRegion(s).id) {
+      const who = ownerName(s, owner.id);
+      return { t: 'fail', msg: who ? `Ini kandang ${who}.` : 'Kandang ini belum ada pemiliknya.' };
+    }
     const r = fillTrough(s);
     return { t: 'trough', ok: r.added > 0, msg: r.msg };
   }
@@ -97,16 +108,21 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
       for (let dx = -area; dx <= area; dx++) {
         const x = tx + dx;
         const y = ty + dy;
-        if (!isRipe(s, x, y)) continue;
+        if (!isRipe(s, x, y) || fieldDenied(s, x, y)) continue;
         const r = harvest(s, x, y);
         if (!r.ok) return tiles.length ? { t: 'harvest', tiles } : { t: 'fail', msg: r.msg };
         tiles.push({ x, y, item: r.item ?? '', msg: r.msg ?? '' });
       }
-    if (!tiles.length) return { t: 'fail', msg: 'Belum ada yang siap panen di sini.' };
+    if (!tiles.length) return { t: 'fail', msg: fieldDenied(s, tx, ty) ?? 'Belum ada yang siap panen di sini.' };
     return { t: 'harvest', tiles };
   }
 
   if (!def) return { t: 'none' };
+  // ladang kavling orang lain: tidak boleh dicangkul / disiram / ditanami
+  if ((def.id === 'hoe' || def.id === 'can' || def.kind === 'seed') && isField(tx, ty)) {
+    const denied = fieldDenied(s, tx, ty);
+    if (denied) return { t: 'fail', msg: denied };
+  }
   if (def.id === 'hoe') {
     const p = getPlot(s, tx, ty);
     if (p && !p.crop?.withered) return p.crop ? { t: 'fail', msg: 'Ada tanaman di sini.' } : { t: 'none' };

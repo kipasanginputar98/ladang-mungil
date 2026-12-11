@@ -4,7 +4,9 @@ import { CHAR_TO_TILE, DEPTH, T, TILE } from '../config';
 import { ctx } from '../core/ctx';
 import { bus, EV } from '../core/events';
 import { plotKey } from '../core/state';
-import { MAP, NPC } from '../data';
+import { MAP, NPC, REGIONS, REGION_BY_ID } from '../data';
+import { myRegionId, regionAtPen } from '../systems/RegionSystem';
+import type { AnimalState, PenState } from '../core/state';
 import { Player } from '../entities/Player';
 import { Npc } from '../entities/Npc';
 import { Animal } from '../entities/Animal';
@@ -27,7 +29,8 @@ export class FarmScene extends Phaser.Scene {
   private player!: Player;
   private npc!: Npc;
   private animals: Animal[] = [];
-  private troughImg!: Phaser.GameObjects.Image;
+  private troughImgs = new Map<string, Phaser.GameObjects.Image>();
+  private regionLabels = new Map<string, Phaser.GameObjects.Text>();
   private cropSprites = new Map<string, Phaser.GameObjects.Image>();
   private cursor!: Phaser.GameObjects.Image;
   private target = { x: 0, y: 0 };
@@ -98,18 +101,40 @@ export class FarmScene extends Phaser.Scene {
       .setDepth(DEPTH.WORLD + bin.y * TILE + TILE);
     block(bin.x * TILE + 1, bin.y * TILE + 4, TILE - 2, TILE - 4);
 
-    // ---- kandang ternak ----
-    const pen = MAP.objects.pen;
-    this.add
-      .image(pen.barn.x * TILE, (pen.barn.y + pen.barn.h) * TILE, 'atlas', 'barn')
-      .setOrigin(0, 1)
-      .setDepth(DEPTH.WORLD + (pen.barn.y + pen.barn.h) * TILE);
-    block(pen.barn.x * TILE, pen.barn.y * TILE, pen.barn.w * TILE, pen.barn.h * TILE);
-    this.troughImg = this.add
-      .image(pen.trough.x * TILE, (pen.trough.y + 1) * TILE + 1, 'atlas', 'trough_empty')
-      .setOrigin(0, 1)
-      .setDepth(DEPTH.WORLD + (pen.trough.y + 1) * TILE);
-    block(pen.trough.x * TILE, pen.trough.y * TILE + 4, pen.trough.w * TILE, TILE - 4);
+    // ---- kandang ternak (kandang utama + kandang tiap kavling) ----
+    this.troughImgs.clear();
+    this.regionLabels.clear();
+    for (const r of REGIONS) {
+      const pen = r.pen;
+      if (pen.barn) {
+        this.add
+          .image(pen.barn.x * TILE, (pen.barn.y + pen.barn.h) * TILE, 'atlas', 'barn')
+          .setOrigin(0, 1)
+          .setDepth(DEPTH.WORLD + (pen.barn.y + pen.barn.h) * TILE);
+        block(pen.barn.x * TILE, pen.barn.y * TILE, pen.barn.w * TILE, pen.barn.h * TILE);
+      }
+      const img = this.add
+        .image(pen.trough.x * TILE, (pen.trough.y + 1) * TILE + 1, 'atlas', 'trough_empty')
+        .setOrigin(0, 1)
+        .setDepth(DEPTH.WORLD + (pen.trough.y + 1) * TILE);
+      this.troughImgs.set(r.id, img);
+      block(pen.trough.x * TILE, pen.trough.y * TILE + 4, pen.trough.w * TILE, TILE - 4);
+      // papan nama pemilik di atas ladang
+      const label = this.add
+        .text(r.label.x * TILE + TILE / 2, r.label.y * TILE + 2, '', {
+          fontFamily: 'monospace',
+          fontSize: '7px',
+          fontStyle: 'bold',
+          color: '#fff3c4',
+          backgroundColor: '#5a3a22',
+          padding: { x: 2, y: 1 },
+          resolution: Math.max(2, this.cameras.main.zoom * 2),
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(DEPTH.WORLD + r.label.y * TILE + 2);
+      this.regionLabels.set(r.id, label);
+    }
+    this.refreshLabels();
     this.animals = [];
     this.syncAnimals();
 
@@ -224,23 +249,60 @@ export class FarmScene extends Phaser.Scene {
     return !isBlocked(tx, ty);
   }
 
-  /** Samakan sprite hewan dengan ctx.state.animals (setelah beli, tidur, atau load). */
-  private syncAnimals(): void {
+  /** Nama pemilik di papan tiap kavling. */
+  private refreshLabels(): void {
     const s = ctx.state;
-    const keep = new Set(s.animals.map((a) => a.uid));
+    for (const [id, label] of this.regionLabels) {
+      let str = '';
+      if (ctx.net) {
+        const who = s.owners?.[id];
+        str = who ? `Kebun ${who}` : 'Kavling kosong';
+        if (id === myRegionId(s)) str = 'Kebunmu';
+      } else if (id !== 'main') str = 'Kavling (mode online)';
+      label.setText(str).setVisible(str !== '');
+    }
+  }
+
+  /** Semua kawanan yang ditampilkan: milik sendiri (ctx.state) + milik pemain lain (online). */
+  private herds(): { region: string; animals: AnimalState[]; pen: PenState }[] {
+    const s = ctx.state;
+    const mine = myRegionId(s);
+    const out = [{ region: mine, animals: s.animals, pen: s.pen }];
+    const others = ctx.net?.herds ?? {};
+    for (const [region, h] of Object.entries(others)) if (region !== mine) out.push({ region, ...h });
+    return out;
+  }
+
+  /** Samakan sprite hewan dengan data kawanan (setelah beli, tidur, atau load). */
+  private syncAnimals(): void {
+    const herds = this.herds();
+    const keep = new Set(herds.flatMap((h) => h.animals.map((a) => a.uid)));
     this.animals = this.animals.filter((a) => {
       if (keep.has(a.uid)) return true;
       a.destroy();
       return false;
     });
-    for (const st of s.animals) {
-      const existing = this.animals.find((a) => a.uid === st.uid);
-      if (existing) {
-        existing.data_ = st;
-        existing.refresh();
-      } else this.animals.push(new Animal(this, st, MAP.objects.pen.roam));
+    for (const h of herds) {
+      const def = REGION_BY_ID[h.region];
+      if (!def) continue;
+      for (const st of h.animals) {
+        const existing = this.animals.find((a) => a.uid === st.uid);
+        if (existing) {
+          existing.data_ = st;
+          existing.region = h.region;
+          existing.refresh();
+        } else {
+          const a = new Animal(this, st, def.pen.roam);
+          a.region = h.region;
+          this.animals.push(a);
+        }
+      }
     }
-    this.troughImg?.setFrame(s.pen.feed > 0 ? 'trough_full' : 'trough_empty');
+    for (const [id, img] of this.troughImgs) {
+      const h = herds.find((x) => x.region === id);
+      img.setFrame(h && h.pen.feed > 0 ? 'trough_full' : 'trough_empty');
+    }
+    this.refreshLabels();
   }
 
   private animalAt(tx: number, ty: number): Animal | null {
@@ -249,7 +311,9 @@ export class FarmScene extends Phaser.Scene {
     const pf = this.player.feet;
     let best: Animal | null = null;
     let bestD = Infinity;
+    const mine = myRegionId(ctx.state);
     for (const a of this.animals) {
+      if (a.region !== mine) continue;
       const ay = a.y - 4;
       const d = Math.min(Phaser.Math.Distance.Between(a.x, ay, cx, cy), Phaser.Math.Distance.Between(a.x, ay, pf.x, pf.y) + 4);
       if (d < 14 && d < bestD) {
@@ -390,7 +454,7 @@ export class FarmScene extends Phaser.Scene {
 
   private doAction(tx: number, ty: number): void {
     this.player.faceToward(tx, ty);
-    const pen = MAP.objects.pen;
+    const pen = REGION_BY_ID[myRegionId(ctx.state)]?.pen ?? MAP.objects.pen;
     const pt = this.player.tile;
     const inPen = inRect(pen, tx, ty) || inRect(pen, pt.x, pt.y);
     const hints: ActionHints = {
@@ -414,7 +478,6 @@ export class FarmScene extends Phaser.Scene {
   /** Tampilkan hasil aksi (suara, partikel, update petak). Dipakai offline dan online. */
   applyOutcome(o: Outcome, tx: number, ty: number, mine = true): void {
     const time = this.time.now;
-    const pen = MAP.objects.pen;
     const { bin } = MAP.objects;
     const px = tx * TILE + TILE / 2;
     const py = ty * TILE + TILE / 2;
@@ -441,8 +504,9 @@ export class FarmScene extends Phaser.Scene {
       case 'trough':
         if (o.ok) {
           ctx.audio.play('plant');
-          this.burst((pen.trough.x + 1) * TILE, pen.trough.y * TILE + 8, 0xe8cf86, 10, 'px', 12);
-          this.troughImg.setFrame('trough_full');
+          this.burst(px, py, 0xe8cf86, 10, 'px', 12);
+          const owner = regionAtPen(tx, ty);
+          if (owner) this.troughImgs.get(owner.id)?.setFrame('trough_full');
           tool();
           if (mine) this.toast(o.msg);
         } else if (mine) this.fail(o.msg);

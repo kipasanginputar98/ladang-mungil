@@ -2,7 +2,7 @@
 import { defineServer, defineRoom, matchMaker } from 'colyseus';
 import { FarmRoom } from './FarmRoom';
 import { sanitizeCode } from './sanitize';
-import { worldExists } from './storage';
+import { listWorlds, worldExists } from './storage';
 
 const port = Number(process.env.PORT) || 2567;
 // Asal (origin) frontend yang diizinkan memanggil endpoint HTTP. "*" = semua.
@@ -27,14 +27,21 @@ const server = defineServer({
       next();
     });
     app.get('/health', (_req, res) => res.json({ ok: true }));
-    // Daftar room publik yang sedang berjalan (room privat tidak pernah ikut).
+    // Daftar room publik: yang sedang berjalan + yang tersimpan dan aktif dalam 7 hari terakhir.
+    // Room privat tidak pernah ikut.
     app.get('/rooms', async (_req, res) => {
       const rooms = await matchMaker.query({ name: 'farm' });
-      res.json(
-        rooms
-          .filter((r) => !r.private && !r.unlisted && !r.locked)
-          .map((r) => ({ roomId: r.roomId, clients: r.clients, maxClients: r.maxClients, name: r.metadata?.name ?? 'Room' })),
-      );
+      const live = rooms
+        .filter((r) => !r.private && !r.unlisted && !r.locked)
+        .map((r) => ({ roomId: r.roomId, clients: r.clients, maxClients: r.maxClients, name: r.metadata?.name ?? 'Room' }));
+      const running = new Set(rooms.map((r) => r.roomId));
+      const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      const saved = (await listWorlds())
+        .filter((w) => !w.isPrivate && !running.has(w.code) && w.savedAt >= weekAgo)
+        .sort((a, b) => b.savedAt - a.savedAt)
+        .slice(0, 20)
+        .map((w) => ({ roomId: w.code, clients: 0, maxClients: w.maxClients, name: w.name, sleeping: true }));
+      res.json([...live, ...saved]);
     });
     // Cek apakah ada dunia tersimpan dengan kode ini (untuk melanjutkan room yang sudah tutup).
     app.get('/worlds/:code', async (req, res) => {

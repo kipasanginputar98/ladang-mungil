@@ -12,6 +12,8 @@ export class Animal extends Phaser.GameObjects.Sprite {
   private bubble: Phaser.GameObjects.Image;
   private shadow: Phaser.GameObjects.Image;
   private speed: number;
+  /** Kavling pemilik hewan ini. */
+  region = 'main';
 
   constructor(
     scene: Phaser.Scene,

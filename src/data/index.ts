@@ -166,6 +166,25 @@ export interface Pt {
   x: number;
   y: number;
 }
+export interface PenDef {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  gate: Pt;
+  trough: { x: number; y: number; w: number };
+  barn?: { x: number; y: number; w: number; h: number };
+  roam: { x: number; y: number; w: number; h: number };
+}
+
+/** Kavling: ladang + kandang milik satu pemain ('main' = ladang utama; a0..a6 = kavling online). */
+export interface RegionDef {
+  id: string;
+  field: { x: number; y: number; w: number; h: number };
+  pen: PenDef;
+  label: Pt;
+}
+
 export interface MapDef {
   width: number;
   height: number;
@@ -175,17 +194,11 @@ export interface MapDef {
     house: { x: number; y: number; w: number; h: number; door: Pt };
     shop: { x: number; y: number; w: number; h: number; counter: Pt };
     bin: Pt;
-    pen: {
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-      gate: Pt;
-      trough: { x: number; y: number; w: number };
-      barn: { x: number; y: number; w: number; h: number };
-      roam: { x: number; y: number; w: number; h: number };
-    };
+    pen: PenDef & { barn: { x: number; y: number; w: number; h: number } };
     npc: { id: string; spawn: Pt; route: Pt[] };
+    regions: RegionDef[];
   };
 }
 export const MAP: MapDef = mapJson as MapDef;
+export const REGIONS: RegionDef[] = MAP.objects.regions;
+export const REGION_BY_ID: Record<string, RegionDef> = Object.fromEntries(REGIONS.map((r) => [r.id, r]));

@@ -13,7 +13,16 @@ export interface PublicRoom {
   clients: number;
   maxClients: number;
   name: string;
+  /** true = room tersimpan yang sedang tidak berjalan (dibuka lagi saat ada yang masuk). */
+  sleeping?: boolean;
 }
+
+export interface RoomSettings {
+  allowSteal: boolean;
+  exclusiveMin: number;
+}
+
+type Herd = { animals: AnimalState[]; pen: PenState };
 
 interface WorldMsg {
   day: number;
@@ -21,8 +30,9 @@ interface WorldMsg {
   year: number;
   minute: number;
   plots: Record<string, Plot>;
-  animals: AnimalState[];
-  pen: PenState;
+  owners: Record<string, string>;
+  herds: Record<string, Herd>;
+  settings: RoomSettings;
 }
 
 interface MeMsg {
@@ -36,6 +46,9 @@ interface MeMsg {
   friendship: number;
   talkedToday: boolean;
   shipping: Slot[];
+  region: string;
+  animals: AnimalState[];
+  pen: PenState;
 }
 
 export interface Pos {
@@ -80,7 +93,14 @@ function baseOptions() {
   return { playerId: playerId(), name: playerName() };
 }
 
-export async function createRoom(o: { roomName: string; isPrivate: boolean; password: string; maxPlayers: number }): Promise<NetSession> {
+export async function createRoom(o: {
+  roomName: string;
+  isPrivate: boolean;
+  password: string;
+  maxPlayers: number;
+  allowSteal?: boolean;
+  exclusiveMin?: number;
+}): Promise<NetSession> {
   const room = await client().create('farm', { ...baseOptions(), ...o });
   return NetSession.start(room, o.password);
 }
@@ -113,6 +133,9 @@ export class NetSession implements NetLike {
   isPrivate = false;
   maxClients = 4;
   skin = 0;
+  isOwner = false;
+  herds: Record<string, Herd> = {};
+  settings: RoomSettings = { allowSteal: false, exclusiveMin: 10 };
   others: RemoteInfo[] = [];
   playerCount = 1;
   down = false;
@@ -208,8 +231,9 @@ export class NetSession implements NetLike {
     s.year = w.year;
     s.minute = w.minute;
     s.plots = w.plots;
-    s.animals = w.animals;
-    s.pen = w.pen;
+    s.owners = w.owners;
+    this.herds = w.herds;
+    this.settings = w.settings;
   }
 
   private applyMe(me: MeMsg): void {
@@ -223,6 +247,23 @@ export class NetSession implements NetLike {
     s.friendship = me.friendship;
     s.talkedToday = me.talkedToday;
     s.shipping = me.shipping;
+    s.region = me.region;
+    s.animals = me.animals;
+    s.pen = me.pen;
+  }
+
+  /** Permintaan yang menunggu jawaban 'res' dari server (menu pemilik room). */
+  private requests = new Map<number, (m: Record<string, unknown>) => void>();
+  request(type: string, payload: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+    return new Promise((res) => {
+      if (this.down) return res({ err: 'Koneksi terputus.' });
+      const rid = ++this.rid;
+      this.requests.set(rid, res);
+      this.room.send(type, { ...payload, rid });
+      setTimeout(() => {
+        if (this.requests.delete(rid)) res({ err: 'Server tidak menjawab.' });
+      }, 8000);
+    });
   }
 
   private applyPlots(plots: Record<string, Plot | null>): void {
@@ -244,6 +285,7 @@ export class NetSession implements NetLike {
       isPrivate: boolean;
       maxClients: number;
       skin: number;
+      isOwner: boolean;
       world: WorldMsg;
       me: MeMsg;
       pos: Pos;
@@ -255,6 +297,7 @@ export class NetSession implements NetLike {
       this.isPrivate = m.isPrivate;
       this.maxClients = m.maxClients;
       this.skin = m.skin;
+      this.isOwner = !!m.isOwner;
       this.others = m.players;
       this.playerCount = m.players.length + 1;
       this.pos = m.pos;
@@ -276,7 +319,7 @@ export class NetSession implements NetLike {
         bus.emit(EV.INVENTORY_CHANGED);
       }),
     );
-    r.onMessage('outcome', (m: { rid: number; tx: number; ty: number; o: { t: string; msg?: string }; area: Record<string, Plot | null>; herd?: { animals: AnimalState[]; pen: PenState } }) => {
+    r.onMessage('outcome', (m: { rid: number; tx: number; ty: number; o: { t: string; msg?: string }; area: Record<string, Plot | null>; herd?: Herd & { region: string } }) => {
       const p = this.pending.get(m.rid);
       this.pending.delete(m.rid);
       if (p) {
@@ -295,13 +338,40 @@ export class NetSession implements NetLike {
     });
     r.onMessage('fx', (m: { sid: string; tx: number; ty: number; o: unknown }) => bus.emit(EV.NET_FX, m.sid, m.tx, m.ty, m.o));
     r.onMessage('plots', (m: Record<string, Plot | null>) => this.settled(() => this.applyPlots(m)));
-    r.onMessage('herd', (m: { animals: AnimalState[]; pen: PenState }) =>
+    r.onMessage('herd', (m: Herd & { region: string }) =>
       this.settled(() => {
-        this.s.animals = m.animals;
-        this.s.pen = m.pen;
+        this.herds[m.region] = { animals: m.animals, pen: m.pen };
+        if (m.region === this.s.region) {
+          this.s.animals = m.animals;
+          this.s.pen = m.pen;
+        }
         bus.emit(EV.ANIMALS_CHANGED);
       }),
     );
+    r.onMessage('owners', (m: { owners: Record<string, string>; herds: Record<string, Herd> }) => {
+      this.s.owners = m.owners;
+      for (const [k, h] of Object.entries(m.herds)) if (k !== this.s.region) this.herds[k] = h;
+      bus.emit(EV.ANIMALS_CHANGED);
+    });
+    r.onMessage('plotsReset', (m: { region: string; world: WorldMsg }) =>
+      this.settled(() => {
+        const before = Object.keys(this.s.plots);
+        this.s.plots = m.world.plots;
+        this.s.owners = m.world.owners;
+        this.herds = m.world.herds;
+        bus.emit(EV.NET_PLOTS, [...new Set([...before, ...Object.keys(m.world.plots)])]);
+        bus.emit(EV.ANIMALS_CHANGED);
+      }),
+    );
+    r.onMessage('settings', (m: RoomSettings) => {
+      this.settings = m;
+      bus.emit(EV.STATE_CHANGED);
+    });
+    r.onMessage('kicked', (m: { text: string }) => {
+      this.leaving = true;
+      setLastRoom(null);
+      bus.emit(EV.NET_STATUS, 'lost', m.text);
+    });
     r.onMessage('time', (m: { minute: number; day: number; season: number; year: number }) => {
       const s = this.s;
       if (m.day !== s.day || m.season !== s.season) return; // pergantian hari lewat 'newday'
@@ -336,7 +406,12 @@ export class NetSession implements NetLike {
     });
     r.onMessage('sleepers', (m: { asleep: number; total: number }) => bus.emit(EV.NET_SLEEPERS, m.asleep, m.total));
     r.onMessage('chat', (m: { sid?: string; name?: string; text: string; sys?: boolean }) => bus.emit(EV.NET_CHAT, m));
-    r.onMessage('res', (m: { err: string | null }) => {
+    r.onMessage('res', (m: { rid?: number; err: string | null }) => {
+      const waiting = m.rid !== undefined ? this.requests.get(m.rid) : undefined;
+      if (waiting) {
+        this.requests.delete(m.rid!);
+        return waiting(m as Record<string, unknown>);
+      }
       if (m.err) {
         ctx.audio.play('error');
         bus.emit(EV.TOAST, m.err);

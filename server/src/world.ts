@@ -1,16 +1,27 @@
-// Data dunia bersama (ladang, hewan, waktu) + data per pemain, dan jembatan ke logika game client.
-import { BALANCE, MAP, SEASONS } from '../../src/data';
+// Data dunia room (ladang, waktu, pengaturan) + data per pemain (kavling, kandang, tas, uang),
+// dan jembatan ke logika game client (GameState "pandangan pemain").
+import { BALANCE, MAP, REGIONS, SEASONS } from '../../src/data';
 import { newGameState, type AnimalState, type GameState, type PenState, type Plot, type Slot, type Facing } from '../../src/core/state';
 import { advanceDay } from '../../src/systems/TimeSystem';
 import { overnight } from '../../src/systems/FarmSystem';
 import { animalsOvernight } from '../../src/systems/AnimalSystem';
 import { settleShipping } from '../../src/systems/EconomySystem';
+import { regionTiles } from '../../src/systems/RegionSystem';
 import { TILE } from '../../src/config';
+
+export const WORLD_VERSION = 2;
+/** Hari game maksimal yang dikejar saat room dibuka lagi setelah kosong. */
+export const MAX_CATCHUP_DAYS = 3;
+const REAL_MS_PER_CATCHUP_DAY = 24 * 60 * 60 * 1000;
 
 export interface PlayerData {
   id: string;
   name: string;
   skin: number;
+  /** Kavling milik pemain ('main' untuk pembuat room, a0..a6 untuk yang lain). */
+  region: string;
+  joinedAt: number;
+  lastSeen: number;
   x: number; // posisi sprite (pixel dunia, bawah-tengah)
   y: number;
   facing: Facing;
@@ -25,44 +36,84 @@ export interface PlayerData {
   friendship: number;
   talkedToday: boolean;
   stats: { harvested: number; earned: number };
+  animals: AnimalState[];
+  pen: PenState;
+}
+
+export interface RoomSettings {
+  allowSteal: boolean;
+  /** Menit nyata setelah tanaman matang yang hanya boleh dipanen pemiliknya. */
+  exclusiveMin: number;
 }
 
 export interface WorldData {
-  version: 1;
+  version: number;
   code: string;
   name: string;
   isPrivate: boolean;
   maxClients: number;
   passwordHash: string | null;
   createdAt: number;
+  /** Terakhir disimpan / ada pemain (untuk mengejar waktu & daftar room). */
+  savedAt: number;
+  ownerId: string | null;
+  settings: RoomSettings;
   day: number;
   season: number;
   year: number;
   minute: number;
   plots: Record<string, Plot>;
-  animals: AnimalState[];
-  pen: PenState;
   players: Record<string, PlayerData>;
 }
 
+export function defaultSettings(isPrivate: boolean): RoomSettings {
+  return { allowSteal: !isPrivate, exclusiveMin: 10 };
+}
+
 export function newWorld(code: string, name: string, isPrivate: boolean, maxClients: number, passwordHash: string | null): WorldData {
+  const now = Date.now();
   return {
-    version: 1,
+    version: WORLD_VERSION,
     code,
     name,
     isPrivate,
     maxClients,
     passwordHash,
-    createdAt: Date.now(),
+    createdAt: now,
+    savedAt: now,
+    ownerId: null,
+    settings: defaultSettings(isPrivate),
     day: 1,
     season: 0,
     year: 1,
     minute: BALANCE.dayStartMinute,
     plots: {},
-    animals: [],
-    pen: { level: 0, feed: 0 },
     players: {},
   };
+}
+
+/** Migrasi file dunia lama (v1: ladang & kandang bersama) ke v2 (kavling per pemain). */
+export function migrateWorld(raw: Record<string, unknown>): WorldData {
+  const w = raw as unknown as WorldData & { animals?: AnimalState[]; pen?: PenState };
+  if (!w.version || w.version < 2) {
+    const players = Object.values(w.players ?? {});
+    const used = new Set<string>();
+    players.forEach((pd, i) => {
+      pd.region = i === 0 ? 'main' : (REGIONS.find((r) => r.id !== 'main' && !used.has(r.id))?.id ?? 'main');
+      used.add(pd.region);
+      pd.animals = i === 0 ? (w.animals ?? []) : [];
+      pd.pen = i === 0 ? (w.pen ?? { level: 0, feed: 0 }) : { level: 0, feed: 0 };
+      pd.joinedAt = w.createdAt ?? Date.now();
+      pd.lastSeen = Date.now();
+    });
+    w.ownerId = players[0]?.id ?? null;
+    w.savedAt = Date.now();
+    delete w.animals;
+    delete w.pen;
+    w.version = 2;
+  }
+  w.settings = { ...defaultSettings(!!w.isPrivate), ...(w.settings ?? {}) };
+  return w;
 }
 
 export function doorSpawn(): { x: number; y: number } {
@@ -70,13 +121,24 @@ export function doorSpawn(): { x: number; y: number } {
   return { x: d.x * TILE + TILE / 2, y: (d.y + 1) * TILE + TILE - 1 };
 }
 
-export function newPlayer(id: string, name: string, skin: number): PlayerData {
+/** Kavling kosong pertama. Pembuat room mendapat ladang utama. */
+export function freeRegion(w: WorldData, forOwner: boolean): string | null {
+  const used = new Set(Object.values(w.players).map((p) => p.region));
+  if (forOwner && !used.has('main')) return 'main';
+  return REGIONS.find((r) => r.id !== 'main' && !used.has(r.id))?.id ?? null;
+}
+
+export function newPlayer(id: string, name: string, skin: number, region: string): PlayerData {
   const g = newGameState();
   const sp = doorSpawn();
+  const now = Date.now();
   return {
     id,
     name,
     skin,
+    region,
+    joinedAt: now,
+    lastSeen: now,
     x: sp.x + (skin % 3) * 6 - 6,
     y: sp.y,
     facing: 'down',
@@ -91,12 +153,20 @@ export function newPlayer(id: string, name: string, skin: number): PlayerData {
     friendship: 0,
     talkedToday: false,
     stats: { harvested: 0, earned: 0 },
+    animals: [],
+    pen: { level: 0, feed: 0 },
   };
 }
 
+export function owners(w: WorldData): Record<string, string> {
+  const o: Record<string, string> = {};
+  for (const p of Object.values(w.players)) o[p.region] = p.name;
+  return o;
+}
+
 /**
- * Buat GameState "pandangan pemain": objek dunia bersama (plots, animals, pen) dipakai langsung
- * (referensi yang sama), data pribadi diambil dari pemain. Setelah aksi, panggil writeBack.
+ * Buat GameState "pandangan pemain": ladang dunia dipakai langsung (referensi yang sama),
+ * data pribadi (tas, uang, kandang, hewan) diambil dari pemain. Setelah aksi, panggil writeBack.
  */
 export function view(w: WorldData, p: PlayerData): GameState {
   return {
@@ -117,8 +187,10 @@ export function view(w: WorldData, p: PlayerData): GameState {
     friendship: p.friendship,
     talkedToday: p.talkedToday,
     stats: p.stats,
-    animals: w.animals,
-    pen: w.pen,
+    animals: p.animals,
+    pen: p.pen,
+    region: p.region,
+    owners: owners(w),
   };
 }
 
@@ -133,9 +205,9 @@ export function writeBack(v: GameState, w: WorldData, p: PlayerData): void {
   p.friendship = v.friendship;
   p.talkedToday = v.talkedToday;
   p.stats = v.stats;
+  p.animals = v.animals;
+  p.pen = v.pen;
   w.plots = v.plots;
-  w.animals = v.animals;
-  w.pen = v.pen;
 }
 
 /** Data pribadi yang hanya dikirim ke pemain itu sendiri. */
@@ -151,46 +223,93 @@ export function privateData(p: PlayerData) {
     friendship: p.friendship,
     talkedToday: p.talkedToday,
     shipping: p.shipping,
+    region: p.region,
+    animals: p.animals,
+    pen: p.pen,
   };
+}
+
+export function herds(w: WorldData): Record<string, { animals: AnimalState[]; pen: PenState }> {
+  const h: Record<string, { animals: AnimalState[]; pen: PenState }> = {};
+  for (const p of Object.values(w.players)) h[p.region] = { animals: p.animals, pen: p.pen };
+  return h;
 }
 
 /** Data dunia bersama (dikirim ke semua pemain). */
 export function publicWorld(w: WorldData) {
-  return { day: w.day, season: w.season, year: w.year, minute: w.minute, plots: w.plots, animals: w.animals, pen: w.pen };
+  return {
+    day: w.day,
+    season: w.season,
+    year: w.year,
+    minute: w.minute,
+    plots: w.plots,
+    owners: owners(w),
+    herds: herds(w),
+    settings: w.settings,
+    ownerRegion: w.ownerId ? (w.players[w.ownerId]?.region ?? null) : null,
+  };
+}
+
+/** Kosongkan semua petak ladang di kavling tertentu. */
+export function clearRegionPlots(w: WorldData, region: string): void {
+  const r = REGIONS.find((x) => x.id === region);
+  if (!r) return;
+  for (const t of regionTiles(r)) delete w.plots[`${t.x},${t.y}`];
 }
 
 export interface DayResult {
   seasonChanged: boolean;
-  produced: number;
-  hungry: number;
   grown: string[];
   earned: Record<string, number>;
+  produced: Record<string, number>;
+  hungry: Record<string, number>;
   title: string;
 }
 
-/** Akhiri hari untuk seluruh dunia. `awake` = id pemain yang pingsan (tidak tidur). */
-export function endWorldDay(w: WorldData, fainted: Set<string>): DayResult {
+/**
+ * Akhiri hari untuk seluruh dunia. `fainted` = id pemain yang pingsan (tidak tidur).
+ * `lenient` = hari susulan saat room kosong: tanaman tetap diproses, tapi hewan tidak dihukum lagi
+ * (kerusakan maksimal setara satu hari).
+ */
+export function endWorldDay(w: WorldData, fainted: Set<string>, lenient = false): DayResult {
   const earned: Record<string, number> = {};
-  for (const p of Object.values(w.players)) {
+  const produced: Record<string, number> = {};
+  const hungry: Record<string, number> = {};
+  const list = Object.values(w.players);
+  for (const p of list) {
     const v = view(w, p);
     earned[p.id] = settleShipping(v);
     writeBack(v, w, p);
   }
-  // waktu & musim
-  const any = Object.values(w.players)[0];
-  const tv = any ? view(w, any) : view(w, newPlayer('tmp-tmp-tmp', 'x', 0));
+  // waktu & musim (pakai pandangan siapa saja; ladangnya sama)
+  const tv = list[0] ? view(w, list[0]) : view(w, newPlayer('tmp-tmp-tmp', 'x', 0, 'main'));
   const seasonChanged = advanceDay(tv);
   w.day = tv.day;
   w.season = tv.season;
   w.year = tv.year;
   w.minute = tv.minute;
   const grown = overnight(tv);
-  const { produced, hungry } = animalsOvernight(tv);
   w.plots = tv.plots;
-  w.pen = tv.pen;
+  // ternak per pemain
+  for (const p of list) {
+    if (lenient) {
+      for (const a of p.animals) {
+        a.fedToday = false;
+        a.pettedToday = false;
+      }
+      produced[p.id] = 0;
+      hungry[p.id] = 0;
+      continue;
+    }
+    const v = view(w, p);
+    const r = animalsOvernight(v);
+    produced[p.id] = r.produced;
+    hungry[p.id] = r.hungry;
+    writeBack(v, w, p);
+  }
   const door = doorSpawn();
   let i = 0;
-  for (const p of Object.values(w.players)) {
+  for (const p of list) {
     p.energy = fainted.has(p.id) ? Math.floor(p.maxEnergy * BALANCE.faintEnergyRatio) : p.maxEnergy;
     p.talkedToday = false;
     if (seasonChanged) for (const k of Object.keys(p.flags)) if (k.endsWith('Season')) delete p.flags[k];
@@ -206,4 +325,11 @@ export function endWorldDay(w: WorldData, fainted: Set<string>): DayResult {
     earned,
     title: `${SEASONS[w.season].name}, Hari ${w.day}${w.year > 1 ? ` (Tahun ${w.year})` : ''}`,
   };
+}
+
+/** Kejar waktu yang lewat saat room kosong: 1 hari game per 24 jam nyata, maksimal MAX_CATCHUP_DAYS. */
+export function catchUp(w: WorldData, now = Date.now()): number {
+  const days = Math.min(MAX_CATCHUP_DAYS, Math.floor((now - (w.savedAt || now)) / REAL_MS_PER_CATCHUP_DAY));
+  for (let d = 0; d < days; d++) endWorldDay(w, new Set(), d > 0);
+  return days;
 }
