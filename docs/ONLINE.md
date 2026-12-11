@@ -54,6 +54,13 @@ Izinkan Node.js di firewall kalau HP tidak bisa tersambung.
 Setelah server di-deploy (lihat bawah), buka game GitHub Pages di dua perangkat atau minta teman bergabung pakai kode.
 Untuk mencoba server tanpa build ulang: `https://kipasanginputar98.github.io/ladang-mungil/?server=https://ALAMAT-SERVER`.
 
+## Server yang sedang dipakai
+
+Game di GitHub Pages memakai server **Railway**: `https://ladang-mungil-production.up.railway.app`
+(cek: `/health`). Railway deploy ulang otomatis setiap push ke `main` (pengaturan di `railway.json`).
+Paket gratis Railway: uji coba 30 hari / 5 dolar, lalu 1 dolar per bulan; dunia tersimpan hilang saat server restart.
+Alamat ini tertulis di `src/net/config.ts` (`DEFAULT_SERVER`).
+
 ## Deploy server
 
 Pilih salah satu. Keduanya membangun image dari `server/Dockerfile` (konteks build = root repo, karena server

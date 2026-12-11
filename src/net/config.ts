@@ -1,8 +1,11 @@
 // Pengaturan mode online: alamat server, identitas pemain, dan room terakhir.
 
+/** Server online resmi (Railway). Bisa ditimpa dengan VITE_SERVER_URL atau ?server=. */
+const DEFAULT_SERVER = 'https://ladang-mungil-production.up.railway.app';
+
 /**
  * Alamat server Colyseus. Urutan: ?server=... di URL, lalu VITE_SERVER_URL saat build,
- * lalu localhost kalau game dijalankan lokal. Kosong = mode online belum diatur.
+ * lalu localhost kalau game dijalankan lokal, lalu DEFAULT_SERVER.
  */
 export function serverUrl(): string {
   const q = new URLSearchParams(location.search).get('server');
@@ -11,7 +14,7 @@ export function serverUrl(): string {
   if (env) return env.replace(/\/+$/, '');
   if (location.hostname === 'localhost' || location.hostname === '127.0.0.1' || /^192\.168\./.test(location.hostname))
     return `${location.protocol}//${location.hostname}:2567`;
-  return '';
+  return DEFAULT_SERVER;
 }
 
 function store(): Storage | null {
