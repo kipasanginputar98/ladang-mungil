@@ -1,5 +1,6 @@
 // Skill & perk, quest harian, papan permintaan warga (logika murni, client & server).
-import { CROP_BY_ID, ITEMS, PROGRESS, SEASONS, type QuestType, type SkillId } from '../data';
+import { eventSellMult, eventXpMult } from './EventSystem';
+import { CROP_BY_ID, EVENTS, ITEMS, PROGRESS, SEASONS, type AchievementDef, type QuestType, type SkillId } from '../data';
 import type { GameState, QuestState } from '../core/state';
 import { countItem } from './InventorySystem';
 
@@ -22,8 +23,9 @@ export const perk = (s: GameState, k: SkillId, lv: 5 | 10) => skillLv(s, k) >= l
 /** Tambah XP; kembalikan level baru kalau naik level (untuk pemberitahuan). */
 export function gainXp(s: GameState, k: SkillId, n: number): number | null {
   const before = skillLv(s, k);
-  s.xp = { ...(s.xp ?? {}), [k]: xpOf(s, k) + n };
+  s.xp = { ...(s.xp ?? {}), [k]: xpOf(s, k) + Math.round(n * eventXpMult(s, k)) };
   const after = skillLv(s, k);
+  if (after > before) checkAch(s);
   return after > before ? after : null;
 }
 
@@ -37,11 +39,12 @@ export function nextLevelXp(s: GameState, k: SkillId): number | null {
 export function sellMult(s: GameState, id: string): number {
   const def = ITEMS[id];
   if (!def) return 1;
-  if (def.kind === 'crop' && perk(s, 'bertani', 10)) return 1.1;
-  if (def.kind === 'fish' && perk(s, 'memancing', 10)) return 1.1;
-  if (def.kind === 'ore' && perk(s, 'menambang', 10)) return 1.1;
-  if (def.kind === 'product' && perk(s, 'beternak', 10)) return 1.1;
-  return 1;
+  let m = eventSellMult(s, def.kind);
+  if (def.kind === 'crop' && perk(s, 'bertani', 10)) m *= 1.1;
+  if (def.kind === 'fish' && perk(s, 'memancing', 10)) m *= 1.1;
+  if (def.kind === 'ore' && perk(s, 'menambang', 10)) m *= 1.1;
+  if (def.kind === 'product' && perk(s, 'beternak', 10)) m *= 1.1;
+  return m;
 }
 
 /** Harga jual satuan setelah perk (dibulatkan). */
@@ -108,7 +111,43 @@ export function requestLabel(item: string): string {
 export function track(s: GameState, type: QuestType, n = 1): void {
   const qs = quests(s);
   for (const q of qs.list) if (q.type === type && !q.claimed) q.progress = Math.min(q.n, q.progress + n);
+  if (type !== 'earn' && type !== 'chop') bump(s, type, n);
+  checkAch(s);
 }
+
+// ---------- pencapaian ----------
+function bump(s: GameState, stat: string, n: number): void {
+  s.ach ??= { done: [], c: {} };
+  s.ach.c[stat] = (s.ach.c[stat] ?? 0) + n;
+}
+
+export function achValue(s: GameState, a: AchievementDef): number {
+  switch (a.stat) {
+    case 'earned':
+      return s.stats.earned;
+    case 'species':
+      return Object.values(s.fishing?.book ?? {}).filter((e) => e.n > 0).length;
+    case 'skill':
+      return Math.max(...PROGRESS.skills.map((k) => skillLv(s, k.id)));
+    default:
+      return s.ach?.c[a.stat] ?? 0;
+  }
+}
+
+/** Buka pencapaian yang syaratnya terpenuhi (hadiah langsung masuk). Kembalikan yang baru. */
+export function checkAch(s: GameState): AchievementDef[] {
+  const done = new Set(s.ach?.done ?? []);
+  const fresh = EVENTS.achievements.filter((a) => !done.has(a.id) && achValue(s, a) >= a.n);
+  if (!fresh.length) return fresh;
+  s.ach ??= { done: [], c: {} };
+  for (const a of fresh) {
+    s.ach.done.push(a.id);
+    s.gold += a.reward;
+  }
+  return fresh;
+}
+
+export const achCount = (s: GameState) => s.ach?.done.length ?? 0;
 
 export function claimQuest(s: GameState, i: number): string | null {
   const q = quests(s).list[i];
@@ -117,6 +156,8 @@ export function claimQuest(s: GameState, i: number): string | null {
   if (q.progress < q.n) return 'Belum selesai.';
   q.claimed = true;
   s.gold += q.reward;
+  bump(s, 'quests', 1);
+  checkAch(s);
   return null;
 }
 
@@ -145,6 +186,8 @@ export function deliver(s: GameState, i: number): string | null {
   }
   rq.done = true;
   s.gold += rq.reward;
+  bump(s, 'requests', 1);
+  checkAch(s);
   return null;
 }
 

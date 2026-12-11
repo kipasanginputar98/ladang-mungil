@@ -1,0 +1,30 @@
+{
+  "_doc": "Bagian 5c: festival (tanggal tetap tiap musim), event harian dunia (acak dari benih room), pencapaian. sell = pengali harga jual per jenis barang; xp = pengali XP per skill ('all' = semua).",
+  "festivalDay": 7,
+  "festivals": {
+    "semi": { "id": "festbunga", "name": "Festival Bunga", "desc": "Tanaman liar +30% harga, hasil kebun +10%.", "sell": { "forage": 1.3, "crop": 1.1 } },
+    "panas": { "id": "festikan", "name": "Festival Ikan", "desc": "Ikan +20% harga, XP memancing x2.", "sell": { "fish": 1.2 }, "xp": { "memancing": 2 } },
+    "gugur": { "id": "panenraya", "name": "Panen Raya", "desc": "Hasil kebun +20% harga, XP bertani x2.", "sell": { "crop": 1.2 }, "xp": { "bertani": 2 } },
+    "dingin": { "id": "pekantambang", "name": "Pekan Tambang", "desc": "Bijih +20% harga, XP menambang x2.", "sell": { "ore": 1.2 }, "xp": { "menambang": 2 } }
+  },
+  "eventChance": 0.3,
+  "events": [
+    { "id": "pedagang", "name": "Pedagang Keliling", "desc": "Produk ternak & olahan +15% harga.", "sell": { "product": 1.15, "artisan": 1.15 } },
+    { "id": "belajar", "name": "Hari Belajar", "desc": "Semua XP x1.5.", "xp": { "all": 1.5 } },
+    { "id": "pasarikan", "name": "Pasar Ikan Ramai", "desc": "Ikan +10% harga.", "sell": { "fish": 1.1 } },
+    { "id": "kolektor", "name": "Kolektor Batu", "desc": "Bijih +10% harga, XP menambang x1.5.", "sell": { "ore": 1.1 }, "xp": { "menambang": 1.5 } }
+  ],
+  "achievements": [
+    { "id": "panen50", "name": "Petani Pemula", "desc": "Panen 50 hasil kebun", "stat": "harvest", "n": 50, "reward": 200 },
+    { "id": "panen500", "name": "Petani Ulung", "desc": "Panen 500 hasil kebun", "stat": "harvest", "n": 500, "reward": 1500 },
+    { "id": "ikan20", "name": "Pemancing", "desc": "Tangkap 20 ikan", "stat": "fish", "n": 20, "reward": 300 },
+    { "id": "spesies10", "name": "Ahli Ikan", "desc": "Isi 10 jenis ikan di buku", "stat": "species", "n": 10, "reward": 1000 },
+    { "id": "bijih100", "name": "Penambang", "desc": "Kumpulkan 100 bijih/batu", "stat": "ore", "n": 100, "reward": 300 },
+    { "id": "ternak30", "name": "Peternak", "desc": "Ambil 30 produk ternak", "stat": "product", "n": 30, "reward": 400 },
+    { "id": "quest10", "name": "Warga Rajin", "desc": "Selesaikan 10 quest harian", "stat": "quests", "n": 10, "reward": 500 },
+    { "id": "antar10", "name": "Tetangga Baik", "desc": "Penuhi 10 permintaan warga", "stat": "requests", "n": 10, "reward": 600 },
+    { "id": "jual10k", "name": "Saudagar", "desc": "Hasilkan 10.000G dari penjualan", "stat": "earned", "n": 10000, "reward": 800 },
+    { "id": "skill5", "name": "Terampil", "desc": "Satu skill mencapai level 5", "stat": "skill", "n": 5, "reward": 300 },
+    { "id": "skill10", "name": "Master", "desc": "Satu skill mencapai level 10", "stat": "skill", "n": 10, "reward": 2000 }
+  ]
+}

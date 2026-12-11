@@ -1,7 +1,10 @@
 // Panel skill & quest harian. Di papan desa: ambil hadiah quest dan serahkan barang permintaan warga.
 import { ctx } from '../core/ctx';
-import { PROGRESS } from '../data';
+import { EVENTS, PROGRESS } from '../data';
+import { nextFestival, todayEvent } from '../systems/EventSystem';
 import {
+  achCount,
+  achValue,
   claimQuest,
   deliver,
   haveForRequest,
@@ -16,7 +19,7 @@ import type { ListItem } from './ListMenu';
 import { MenuPanel } from './MenuPanel';
 import type { Area } from './Modal';
 
-type Page = 'main' | 'skills' | 'perks';
+type Page = 'main' | 'skills' | 'perks' | 'ach';
 
 export class QuestPanel extends MenuPanel {
   private page: Page = 'main';
@@ -49,15 +52,19 @@ export class QuestPanel extends MenuPanel {
   protected titleText(): string {
     if (this.page === 'skills') return 'Skill';
     if (this.page === 'perks') return 'Daftar perk';
+    if (this.page === 'ach') return `Pencapaian ${achCount(ctx.state)}/${EVENTS.achievements.length}`;
     return this.atBoard ? 'Papan Permintaan' : 'Quest harian';
   }
 
   protected infoText(): string {
     if (this.page === 'skills') return 'XP didapat dari bertani, memancing, menambang, dan beternak. Perk terbuka di level 5 dan 10.';
     if (this.page === 'perks') return 'Perk aktif otomatis saat level skill tercapai.';
-    return this.atBoard
-      ? 'Quest dan permintaan baru tiap pagi. Barang yang diserahkan langsung dibayar.'
-      : 'Ambil hadiah dan serahkan barang di papan permintaan dekat kios desa.';
+    if (this.page === 'ach') return 'Hadiah uang langsung masuk saat pencapaian terbuka.';
+    const ev = todayEvent(ctx.state);
+    const nf = nextFestival(ctx.state);
+    if (ev) return `Hari ini ${ev.name}: ${ev.desc}`;
+    const evText = nf ? `${nf.name} ${nf.inDays} hari lagi. ` : '';
+    return evText + (this.atBoard ? 'Quest baru tiap pagi; barang diserahkan langsung dibayar.' : 'Ambil hadiah di papan permintaan dekat kios desa.');
   }
 
   protected items(): ListItem[] {
@@ -82,11 +89,23 @@ export class QuestPanel extends MenuPanel {
       items.push({ label: 'Kembali', onSelect: () => this.back() });
       return items;
     }
+    if (this.page === 'ach') {
+      const done = new Set(st.ach?.done ?? []);
+      for (const a of EVENTS.achievements)
+        items.push({
+          label: `${done.has(a.id) ? '✓ ' + a.name : a.desc}`,
+          right: done.has(a.id) ? `+${a.reward}G` : `${Math.min(a.n, achValue(st, a))}/${a.n}`,
+          enabled: false,
+          onSelect: () => {},
+        });
+      items.push({ label: 'Kembali', onSelect: () => this.back() });
+      return items;
+    }
     const qs = quests(st);
     qs.list.forEach((q, i) => {
       const done = q.progress >= q.n;
       items.push({
-        label: `${q.claimed ? '✓ ' : ''}${questLabel(q.type, q.n)} (${q.progress}/${q.n})`,
+        label: q.claimed ? `✓ ${questLabel(q.type, q.n)}` : `${questLabel(q.type, q.n)} (${q.progress}/${q.n})`,
         right: q.claimed ? 'selesai' : `${q.reward}G`,
         enabled: this.atBoard && done && !q.claimed,
         onSelect: () => void this.op('quest', { op: 'claim', i }, () => claimQuest(st, i), `Hadiah quest +${q.reward}G`),
@@ -102,6 +121,7 @@ export class QuestPanel extends MenuPanel {
       });
     });
     items.push({ label: 'Skill & perk', onSelect: () => ((this.page = 'skills'), this.rebuild(true)) });
+    items.push({ label: 'Pencapaian', right: `${achCount(st)}/${EVENTS.achievements.length}`, onSelect: () => ((this.page = 'ach'), this.rebuild(true)) });
     items.push({ label: 'Tutup', onSelect: () => this.onClose() });
     return items;
   }

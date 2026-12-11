@@ -23,7 +23,7 @@ export interface NetLike {
   /** true kalau pemain ini pembuat (pemilik) room. */
   readonly isOwner: boolean;
   /** Pengaturan room (pencurian, masa panen eksklusif pemilik kebun). */
-  readonly settings: { allowSteal: boolean; exclusiveMin: number };
+  readonly settings: { allowSteal: boolean; exclusiveMin: number; leaderboard: boolean };
   /** Item pertahanan tiap kavling. */
   readonly defenses: Record<string, Partial<Record<'scarecrow' | 'fence' | 'dog', boolean>>>;
   readonly houses: Record<string, PublicHouse>;

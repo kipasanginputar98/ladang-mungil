@@ -16,6 +16,7 @@ import recipesJson from './recipes.json';
 import vehiclesJson from './vehicles.json';
 import craftingJson from './crafting.json';
 import progressJson from './progress.json';
+import eventsJson from './events.json';
 
 export type SeasonId = 'semi' | 'panas' | 'gugur' | 'dingin';
 
@@ -236,6 +237,28 @@ export const PROGRESS = progressJson as unknown as {
     requestBonus: number;
     board: { x: number; y: number };
   };
+};
+export interface WorldEventDef {
+  id: string;
+  name: string;
+  desc: string;
+  sell?: Record<string, number>;
+  xp?: Record<string, number>;
+}
+export interface AchievementDef {
+  id: string;
+  name: string;
+  desc: string;
+  stat: string;
+  n: number;
+  reward: number;
+}
+export const EVENTS = eventsJson as unknown as {
+  festivalDay: number;
+  festivals: Record<string, WorldEventDef>;
+  eventChance: number;
+  events: WorldEventDef[];
+  achievements: AchievementDef[];
 };
 export const MACHINE_BY_ID: Record<string, MachineDef> = Object.fromEntries(CRAFT.machines.map((m) => [m.id, m]));
 export const RECIPES = recipesJson as unknown as { cooking: RecipeDef[] };

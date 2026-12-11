@@ -145,6 +145,8 @@ export interface GameState {
   /** XP tiap skill. */
   xp?: Record<string, number>;
   quests?: QuestState;
+  /** Pencapaian: id yang sudah didapat + penghitung kegiatan. */
+  ach?: { done: string[]; c: Record<string, number> };
 }
 
 export interface Quest {

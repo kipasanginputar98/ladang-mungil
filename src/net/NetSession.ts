@@ -21,6 +21,7 @@ export interface PublicRoom {
 export interface RoomSettings {
   allowSteal: boolean;
   exclusiveMin: number;
+  leaderboard: boolean;
 }
 
 type Herd = { animals: AnimalState[]; pen: PenState };
@@ -71,6 +72,7 @@ interface MeMsg {
   toolLv?: Record<string, number>;
   xp?: Record<string, number>;
   quests?: QuestState | null;
+  ach?: { done: string[]; c: Record<string, number> } | null;
 }
 
 export interface Pos {
@@ -159,7 +161,7 @@ export class NetSession implements NetLike {
   herds: Record<string, Herd> = {};
   defenses: Record<string, Defense> = {};
   houses: Record<string, PublicHouse> = {};
-  settings: RoomSettings = { allowSteal: false, exclusiveMin: 10 };
+  settings: RoomSettings = { allowSteal: false, exclusiveMin: 10, leaderboard: true };
   others: RemoteInfo[] = [];
   pid = '';
   blocked: string[] = [];
@@ -299,6 +301,7 @@ export class NetSession implements NetLike {
     s.toolLv = me.toolLv ?? {};
     s.xp = me.xp ?? {};
     s.quests = me.quests ?? undefined;
+    s.ach = me.ach ?? undefined;
     if (me.pid) this.pid = me.pid;
     bus.emit(EV.NET_WILD);
   }

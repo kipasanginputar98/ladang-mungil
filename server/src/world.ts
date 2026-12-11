@@ -74,6 +74,7 @@ export interface PlayerData {
   toolLv?: Record<string, number>;
   xp?: Record<string, number>;
   quests?: QuestState;
+  ach?: { done: string[]; c: Record<string, number> };
   /** Id publik pemain yang diblokir (chat, bisikan, emote tidak sampai). */
   blocked?: string[];
 }
@@ -94,6 +95,8 @@ export interface RoomSettings {
   allowSteal: boolean;
   /** Menit nyata setelah tanaman matang yang hanya boleh dipanen pemiliknya. */
   exclusiveMin: number;
+  /** Papan peringkat room (room publik selalu aktif; room privat bisa dimatikan pemilik). */
+  leaderboard: boolean;
 }
 
 export interface WorldData {
@@ -123,7 +126,7 @@ export interface WorldData {
 }
 
 export function defaultSettings(isPrivate: boolean): RoomSettings {
-  return { allowSteal: !isPrivate, exclusiveMin: 10 };
+  return { allowSteal: !isPrivate, exclusiveMin: 10, leaderboard: true };
 }
 
 export function newWorld(code: string, name: string, isPrivate: boolean, maxClients: number, passwordHash: string | null): WorldData {
@@ -330,6 +333,7 @@ export function view(w: WorldData, p: PlayerData): GameState {
     toolLv: p.toolLv ?? {},
     xp: p.xp ?? {},
     quests: p.quests,
+    ach: p.ach,
   };
 }
 
@@ -360,6 +364,7 @@ export function writeBack(v: GameState, w: WorldData, p: PlayerData): void {
   p.toolLv = v.toolLv;
   p.xp = v.xp;
   p.quests = v.quests;
+  p.ach = v.ach;
   if (v.forage) w.forage = v.forage;
   w.plots = v.plots;
 }
@@ -395,6 +400,7 @@ export function privateData(p: PlayerData) {
     toolLv: p.toolLv ?? {},
     xp: p.xp ?? {},
     quests: p.quests ?? null,
+    ach: p.ach ?? null,
     pid: pubId(p.id),
   };
 }

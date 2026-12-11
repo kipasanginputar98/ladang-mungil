@@ -2,7 +2,8 @@
 import Phaser from 'phaser';
 import { ctx, type ModalName } from '../core/ctx';
 import { bus, EV } from '../core/events';
-import { NPC, PROGRESS } from '../data';
+import { EVENTS, NPC, PROGRESS } from '../data';
+import { nextFestival, todayEvent } from '../systems/EventSystem';
 import { dayKeyOf, questLabel, skillLv } from '../systems/ProgressSystem';
 import { DialogRunner } from '../systems/DialogSystem';
 import { daylight } from '../systems/TimeSystem';
@@ -29,6 +30,7 @@ import { VehiclePanel } from '../ui/VehiclePanel';
 import { TravelPanel } from '../ui/TravelPanel';
 import { QuestPanel } from '../ui/QuestPanel';
 import type { Minigame } from '../systems/FishMinigame';
+import { LeaderboardPanel } from '../ui/LeaderboardPanel';
 
 export class UIScene extends Phaser.Scene {
   private s = 2;
@@ -64,14 +66,21 @@ export class UIScene extends Phaser.Scene {
     const st = ctx.state;
     const lv = PROGRESS.skills.map((k) => skillLv(st, k.id));
     const qs = st.quests?.day === dayKeyOf(st) ? st.quests.list.map((q) => (q.progress >= q.n ? 1 : 0)) : [];
-    const key = `${dayKeyOf(st)}|${lv.join(',')}|${qs.join('')}`;
+    const key = `${dayKeyOf(st)}|${lv.join(',')}|${qs.join('')}|${st.ach?.done.length ?? 0}`;
     if (this.progState !== st || !this.progCache) {
       this.progState = st;
       this.progCache = key;
       return;
     }
     if (key === this.progCache) return;
-    const [oldDay, oldLv, oldQ] = this.progCache.split('|');
+    const [oldDay, oldLv, oldQ, oldAch] = this.progCache.split('|');
+    for (const id of (st.ach?.done ?? []).slice(Number(oldAch) || 0)) {
+      const a = EVENTS.achievements.find((x) => x.id === id);
+      if (a) {
+        ctx.audio.play('coin');
+        this.toast(`Pencapaian: ${a.name}! +${a.reward}G`, 2600);
+      }
+    }
     this.progCache = key;
     const before = oldLv.split(',').map(Number);
     PROGRESS.skills.forEach((k, i) => {
@@ -130,6 +139,11 @@ export class UIScene extends Phaser.Scene {
       this.closeModalSilently();
       this.open('quest', new QuestPanel(this, this.area, () => this.close(), atBoard));
       this.reopen = () => bus.emit(EV.OPEN_QUEST, atBoard);
+    });
+    on(EV.OPEN_LEADERBOARD, () => {
+      this.closeModalSilently();
+      this.open('quest', new LeaderboardPanel(this, this.area, () => this.close()));
+      this.reopen = () => bus.emit(EV.OPEN_LEADERBOARD);
     });
     on(EV.OPEN_TRAVEL, (from: { x: number; y: number }) => {
       this.closeModalSilently();
@@ -485,6 +499,10 @@ export class UIScene extends Phaser.Scene {
       ctx.audio.play('coin');
     }
     this.time.delayedCall(900, () => this.toast(parts.join(' · '), 3200));
+    const ev = todayEvent(ctx.state);
+    const nf = nextFestival(ctx.state);
+    if (ev) this.time.delayedCall(1400, () => this.toast(`${ev.festival ? 'Hari ini ' : 'Event hari ini: '}${ev.name}! ${ev.desc}`, 3600));
+    else if (nf && nf.inDays === 1) this.time.delayedCall(1400, () => this.toast(`Besok ${nf.name}!`, 2600));
   }
 
   // ---------- toast ----------

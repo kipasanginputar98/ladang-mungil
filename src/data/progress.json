@@ -87,7 +87,7 @@
       },
       {
         "type": "earn",
-        "label": "Jual barang senilai {n}G di kios",
+        "label": "Jual senilai {n}G di kios",
         "n": [
           300,
           900

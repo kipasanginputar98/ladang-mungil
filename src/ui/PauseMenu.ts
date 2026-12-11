@@ -105,6 +105,7 @@ export class PauseMenu implements Modal {
       items.push({ label: `Room: ${net.code}`, right: net.isPrivate ? 'privat' : 'publik', onSelect: () => bus.emit(EV.TOAST, `Bagikan kode ${net.code} ke teman supaya bisa bergabung.`) });
       items.push({ label: 'Pemain di room', right: `${net.others.length}`, onSelect: () => this.go({ kind: 'people' }) });
       items.push({ label: 'Notifikasi & kejadian', onSelect: () => void this.showLog() });
+      if (net.settings.leaderboard !== false) items.push({ label: 'Papan peringkat', onSelect: () => bus.emit(EV.OPEN_LEADERBOARD) });
       items.push({
         label: 'Chat di layar',
         right: chatOverlay() ? 'Nyala' : 'Mati',
@@ -266,6 +267,14 @@ export class PauseMenu implements Modal {
         },
       },
     ];
+    if (net.isPrivate)
+      items.push({
+        label: 'Papan peringkat',
+        right: st.leaderboard !== false ? 'Aktif' : 'Mati',
+        onSelect: async () => {
+          if (await this.call('mod', { op: 'settings', leaderboard: st.leaderboard === false })) this.render();
+        },
+      });
     if (net.isPrivate)
       for (const p of players.slice(0, 8))
         items.push({

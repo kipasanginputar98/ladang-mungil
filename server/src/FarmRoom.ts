@@ -1,7 +1,7 @@
 // Room Colyseus: satu dunia ladang bersama. Server authoritative: client hanya mengirim aksi.
 import { Room, ServerError, type Client } from 'colyseus';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { BALANCE, MAP, NPC, ITEMS, FEED, ONLINE, FISH_BY_ID, VEHICLE_BY_ID } from '../../src/data';
+import { BALANCE, MAP, NPC, ITEMS, FEED, ONLINE, FISH_BY_ID, VEHICLE_BY_ID, EVENTS, PROGRESS } from '../../src/data';
 import { TILE } from '../../src/config';
 import { resolveAction, isBlocked, type Outcome } from '../../src/systems/ActionSystem';
 import { buy, sellAt } from '../../src/systems/EconomySystem';
@@ -16,7 +16,7 @@ import { cook } from '../../src/systems/CookingSystem';
 import { castLine, equipTackle, hookFish, reelFish, upgradeRod, type FishSession } from '../../src/systems/FishingSystem';
 import { DialogRunner } from '../../src/systems/DialogSystem';
 import { CHAT, EMOTE_IDS, RepeatGuard } from '../../src/systems/ChatFilter';
-import { claimQuest, deliver, nearBoard } from '../../src/systems/ProgressSystem';
+import { claimQuest, deliver, nearBoard, levelOf } from '../../src/systems/ProgressSystem';
 import { absMinute, buildMachine, collectMachine, craft, startMachine, upgradeTool } from '../../src/systems/CraftSystem';
 import { boatable, buyPost, buyVehicle, cartPut, cartTake, dismount, mount, paint, travel } from '../../src/systems/VehicleSystem';
 import { sanitizeChat, sanitizeCode, sanitizeName, sanitizePlayerId, sanitizeRoomName } from './sanitize';
@@ -76,6 +76,8 @@ interface Live {
   /** Id publik (hash token) dan penjaga spam chat. */
   pid: string;
   repeat: RepeatGuard;
+  /** Jumlah pencapaian saat terakhir dikirim (untuk pengumuman). */
+  achN?: number;
 }
 
 const PLAYER_SPEED = BALANCE.playerSpeed;
@@ -152,6 +154,7 @@ export class FarmRoom extends Room {
     this.onMessage('emote', (c, m) => this.onEmote(c, m));
     this.onMessage('veh', (c, m) => this.onVehicle(c, m));
     this.onMessage('quest', (c, m) => this.onQuest(c, m));
+    this.onMessage('lb', (c, m) => this.onLeaderboard(c, m));
     this.onMessage('block', (c, m) => this.onBlock(c, m));
     this.onMessage('mod', (c, m) => this.onMod(c, m));
     this.onMessage('log', (c, m) => this.onLog(c, m));
@@ -301,6 +304,8 @@ export class FarmRoom extends Room {
     if (typeof o.allowSteal === 'boolean') st.allowSteal = o.allowSteal;
     const ex = Number(o.exclusiveMin);
     if (o.exclusiveMin !== undefined && Number.isFinite(ex)) st.exclusiveMin = Math.max(0, Math.min(60, Math.round(ex)));
+    // room publik: papan peringkat selalu aktif
+    if (typeof o.leaderboard === 'boolean') st.leaderboard = this.world.isPrivate ? o.leaderboard : true;
   }
 
   /** Pemberitahuan non-chat (pengumuman room, tangkapan langka, dll): masuk log notifikasi, bukan chat. */
@@ -325,7 +330,37 @@ export class FarmRoom extends Room {
   }
 
   private sendMe(l: Live) {
+    // pencapaian baru diumumkan ke room (log notifikasi, bukan chat)
+    const n = l.p.ach?.done.length ?? 0;
+    if (l.achN !== undefined && n > l.achN) {
+      for (const id of l.p.ach!.done.slice(l.achN)) {
+        const a = EVENTS.achievements.find((x) => x.id === id);
+        if (a) this.sys(`${l.p.name} mendapat pencapaian "${a.name}"!`);
+      }
+    }
+    l.achN = n;
     l.client.send('me', privateData(l.p));
+  }
+
+  /** Papan peringkat room: hanya nama & angka publik (tanpa token). */
+  private onLeaderboard(c: Client, m: { rid?: number }) {
+    const reply = (err: string | null, extra: Record<string, unknown> = {}) => c.send('res', { rid: m?.rid, err, ...extra });
+    const l = this.ok(c, 'mod');
+    if (!l) return reply('Terlalu cepat.');
+    if (!this.world.settings.leaderboard) return reply('Papan peringkat dimatikan di room ini.');
+    const online = new Set([...this.live.values()].filter((x) => !x.away).map((x) => x.p.id));
+    const rows = Object.values(this.world.players).map((p) => {
+      return {
+        pid: pubId(p.id),
+        name: p.name,
+        online: online.has(p.id),
+        earned: p.stats.earned,
+        skill: PROGRESS.skills.reduce((n, k) => n + levelOf(p.xp?.[k.id] ?? 0), 0),
+        ach: p.ach?.done.length ?? 0,
+        fish: Object.values(p.fishing?.book ?? {}).reduce((n, e) => n + e.n, 0),
+      };
+    });
+    reply(null, { rows, me: l.pid });
   }
 
   private feetTile(p: PlayerData) {
@@ -879,7 +914,7 @@ export class FarmRoom extends Room {
     if (m?.op === 'settings') {
       this.applySettings(m as Record<string, unknown>);
       this.broadcast('settings', this.world.settings);
-      this.sys(`Pengaturan room diubah: pencurian ${this.world.settings.allowSteal ? 'diizinkan' : 'dimatikan'}, masa panen pemilik ${this.world.settings.exclusiveMin} menit.`);
+      this.sys(`Pengaturan room diubah: pencurian ${this.world.settings.allowSteal ? 'diizinkan' : 'dimatikan'}, masa panen pemilik ${this.world.settings.exclusiveMin} menit, papan peringkat ${this.world.settings.leaderboard ? 'aktif' : 'mati'}.`);
       this.dirty = true;
       return reply(null);
     }

@@ -5,7 +5,7 @@ import type { GameState } from '../core/state';
 import { addItem, canFit, removeAt } from './InventorySystem';
 import { seasonId } from './TimeSystem';
 import { bus, EV } from '../core/events';
-import { track, unitPrice } from './ProgressSystem';
+import { checkAch, track, unitPrice } from './ProgressSystem';
 
 /** Benih yang dijual hari ini (hanya yang cocok dengan musim). */
 export function shopStock(s: GameState): ItemDef[] {
@@ -93,5 +93,6 @@ export function settleShipping(s: GameState): number {
   s.shipping = [];
   s.gold += total;
   s.stats.earned += total;
+  checkAch(s);
   return total;
 }

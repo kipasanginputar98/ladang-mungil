@@ -7,6 +7,7 @@ import { hex, P } from '../art/palette';
 import { panel, text } from './widgets';
 import { activeBuffs } from '../systems/CraftSystem';
 import { CRAFT } from '../data';
+import { todayEvent } from '../systems/EventSystem';
 
 export class Hud {
   readonly container: Phaser.GameObjects.Container;
@@ -56,7 +57,8 @@ export class Hud {
     const col = ratio > 0.5 ? hex(P.energy) : ratio > 0.2 ? 0xf2b134 : 0xe2483b;
     g.fillStyle(col, 1).fillRect(6 * s, 26 * s, Math.round((bw - 2 * s) * ratio), 4 * s);
     g.fillStyle(0xffffff, 0.35).fillRect(6 * s, 26 * s, Math.round((bw - 2 * s) * ratio), s);
-    this.buffs.setText(activeBuffs(st).map((b) => `${CRAFT.buffs[b.id].name} ${b.left >= 60 ? `${Math.ceil(b.left / 60)}j` : `${b.left}m`}`).join('\n'));
+    const ev = todayEvent(st);
+    this.buffs.setText((ev ? [`★ ${ev.name}`] : []).concat(activeBuffs(st).map((b) => `${CRAFT.buffs[b.id].name} ${b.left >= 60 ? `${Math.ceil(b.left / 60)}j` : `${b.left}m`}`)).join('\n'));
     this.lastMinute = st.minute;
   }
 
