@@ -48,6 +48,7 @@ Upload hasil build ke itch.io sebagai draft (lihat bawah), lalu buka link-nya di
 | Tas | I, Tab, B | tombol **TAS** |
 | Menu jeda | Esc, P | tombol ≡ kanan atas |
 | Chat (online) | T | tombol **Chat** kanan atas |
+| Naik / turun kendaraan | V | tombol hijau **NAIK/TURUN** (muncul kalau punya kendaraan) |
 | Tampilkan FPS | F3 | menu jeda → Tampilkan FPS |
 
 Semua input diterjemahkan ke *named actions* (`up`, `down`, `left`, `right`, `action`, `bag`, `menu`, `slot1`–`slot9`, `next`, `prev`) di `src/systems/InputSystem.ts`. Keyboard, mouse dan touch memakai logika game yang sama.
@@ -57,7 +58,7 @@ Semua input diterjemahkan ke *named actions* (`up`, `down`, `left`, `right`, `ac
 1. Ambil **Cangkul** (slot 1), hadap tanah cokelat di dalam pagar, tekan aksi.
 2. Pilih **Benih**, tanam di tanah yang sudah dicangkul.
 3. Pilih **Penyiram**, siram. Isi ulang di kolam. Tanaman hanya tumbuh di malam hari kalau disiram.
-4. Masuk ke pintu rumah untuk **tidur**: energi pulih, hari berganti, game tersimpan otomatis.
+4. Masuk ke pintu rumah lalu pilih **Tidur**: energi pulih, hari berganti, game tersimpan otomatis.
 5. Tanaman matang: tekan aksi untuk panen, atau pakai **Keranjang** untuk panen 3×3.
 6. Jual di **kotak kayu** dekat rumah (dibayar besok pagi) atau di **kios** (langsung). Beli benih di kios.
 7. Ajak **Pak Rimba** ngobrol. Dialognya bercabang dan bisa memberi hadiah.
@@ -101,6 +102,51 @@ maksimal 4 per area, muncul lagi setiap pagi. Ambil dengan tekan aksi (alat apa 
 
 Daun Herbal bisa dimakan: pilih di hotbar lalu tekan aksi (+15 energi). Bijih dan tanaman liar dijual di kios
 atau kotak kayu. Data ada di `src/data/forage.json`.
+
+## Fitur update ke-3
+
+Semua angka ada di `src/data/*.json`, jadi bisa diatur tanpa mengubah kode. Semua aksi baru dicek ulang di
+server saat online (jarak, uang, barang, batas harian), dan dibatasi kecepatannya (rate limit).
+
+- **Rumah & kebun bersebelahan.** Setiap kavling punya rumah dan kotak kirim tepat di atas kebunnya. Save dan
+  dunia online lama dipindahkan otomatis ke peta baru.
+- **Memancing.** Pilih joran, hadap air (danau, sungai, laut), tekan aksi. Tunggu gigitan, tekan aksi lagi, lalu
+  jaga ikan di dalam bilah. Jenis ikan tergantung tempat, musim, jam, dan cuaca. Laut dalam hanya bisa dipancing
+  dari perahu. Ada umpan, pelampung, upgrade joran (`fishing.json`, `fish.json`) dan **Buku ikan** di menu jeda.
+- **Rumah.** Di pintu rumah: Tidur, Dapur, Peti, Akuarium, Mesin pengolah, Meja kerja, Dekorasi. Upgrade
+  Gubuk → Rumah Kayu → Rumah Batu → Rumah Besar memakai uang + kayu/batu/bijih (`house.json`). Perabot dibeli di
+  kios tab **Perabot**, ditaruh di dalam rumah atau di halaman. Kayu didapat dari tunggul pohon pakai kapak.
+  Online: rumahmu bisa dikunjungi kalau kamu mengizinkan.
+- **Chat (online).** Tombol **Chat** atau T. Bisikan: pilih penerima, atau ketik `/w nama pesan`. Emote muncul
+  sebagai balon di atas kepala. Ada riwayat, batas panjang, anti-spam, filter kata kasar, bisukan & blokir
+  (menu jeda → Pemain di room). Pengumuman sistem masuk ke **Notifikasi & kejadian**, terpisah dari chat.
+- **Kendaraan.** Sepeda, gerobak (bak penyimpanan), kuda, perahu (naik/turun di dermaga). Beli di kios tab
+  **Alat**, ganti warna di menu jeda → Kendaraan. Kendaraan tidak bisa dipakai/dicuri orang lain. Turun dulu
+  untuk memakai alat.
+- **Pos perjalanan cepat.** Tiang pos di desa, danau, tiap kavling, pantai, dan sungai. Pos desa gratis; pos lain
+  dibeli sekali di tiangnya. Hadap tiang, tekan aksi, pilih tujuan.
+- **Masak & buff.** Dapur di Rumah Kayu. Masakan memulihkan energi; beberapa memberi buff (lebih cepat, hemat
+  energi, hoki memancing) sampai tidur.
+- **Mesin & meja kerja.** Penggiling, pembuat keju, mesin mayones, alat tenun, tungku lebur (bijih → batangan).
+  Hasil olahan dijual lebih mahal, tapi ada **batas jual harian** untuk barang tertentu (`crafting.json`).
+- **Upgrade alat berantai.** Cangkul, penyiram, kapak naik level memakai batangan dari tungku (kios tab Alat).
+- **Skill & perk.** Bertani, memancing, menambang, beternak naik level dari kegiatan masing-masing. Level 5 dan 10
+  membuka perk (hemat energi, harga jual +10%, dll.). Lihat di menu jeda → Skill & quest harian.
+- **Quest harian & papan permintaan.** Papan di desa, kiri kios: 3 quest + 2 permintaan warga baru tiap pagi.
+  Hadiah diambil di papan (`progress.json`).
+- **Cuaca, festival, event.** Festival tiap hari ke-7 musim (Bunga, Ikan, Panen Raya, Tambang); event harian acak
+  untuk seluruh room (Pedagang Keliling, Hari Belajar, ...). Efeknya harga jual atau XP. Nama event tampil di
+  bawah HUD (`events.json`).
+- **Pencapaian.** 11 pencapaian dengan hadiah sekali. Online: diumumkan di notifikasi room.
+- **Papan peringkat (online).** Menu jeda → Papan peringkat: total penjualan, total level skill, pencapaian,
+  ikan tertangkap. Hanya nama dan angka yang dikirim, tidak pernah kode pemulihan.
+- **Tukar barang (online).** Menu jeda → Pemain di room → nama → *Ajak tukar barang*. Kedua pihak mengisi
+  tawaran (barang dan/atau uang), lalu **Kunci**. Kalau tawaran berubah, kunci lepas lagi. Barang baru berpindah
+  setelah keduanya memilih **Setuju tukar**, dan server menukar sekaligus (gagal tanpa mengubah apa pun kalau tas
+  penuh atau barang hilang). Alat tidak bisa ditukar; maksimal 6 jenis barang dan 20.000G per tukar.
+- **Hewan peliharaan.** Kucing, anjing, kelinci di kios tab **Ternak** (satu per pemain). Mengikuti kamu dan
+  terlihat pemain lain. Elus sekali sehari (hadap peliharaan lalu tekan aksi, atau menu jeda → Peliharaan).
+  Kalau sayang, kadang membawa hadiah di pagi hari.
 
 ## Mode online
 
@@ -147,6 +193,7 @@ Tanaman liar **bersama**: satu daftar untuk seluruh room, siapa cepat dia dapat.
 - **Setelah room jalan**, pembuat room membuka menu jeda → **Kelola room**:
   - *Izinkan pencurian*: Ya/Tidak (berlaku langsung untuk semua pemain);
   - *Masa panen pemilik*: ubah menitnya;
+  - *Papan peringkat* (khusus room privat): Aktif/Mati. Di room publik papan peringkat selalu aktif;
   - khusus room privat, pilih nama pemain untuk **Kosongkan ladangnya**, **Keluarkan (10 menit)**, atau
     **Hapus pemain & datanya** (kavlingnya kosong lagi). Setiap pilihan minta konfirmasi sekali lagi.
 
@@ -166,6 +213,14 @@ src/
     balance.json       angka keseimbangan (jam, energi, uang awal, isi tas awal, ...)
     npc.json           pohon dialog NPC
     animals.json       hewan ternak, pakan, level kandang, aturan rasa senang
+    fish.json, fishing.json  ikan, joran, umpan, pelampung, minigame
+    house.json, furniture.json, recipes.json  rumah, perabot, resep masakan
+    chat.json          batas chat, emote, filter kata
+    vehicles.json      kendaraan, warna, harga pos perjalanan
+    crafting.json      mesin, meja kerja, buff, upgrade alat, batas jual harian
+    progress.json      skill, perk, quest harian, permintaan warga
+    events.json        festival, event harian, pencapaian
+    pets.json          hewan peliharaan
     map.json           peta (string per baris) + posisi objek
     index.ts           loader + tipe + database item (benih/hasil panen dibuat dari crops.json)
   systems/             logika murni, tanpa grafis
@@ -177,6 +232,9 @@ src/
     DaySystem.ts       akhir hari (tidur/pingsan)
     ActionSystem.ts    aturan aksi pemain (dipakai offline & oleh server)
     AnimalSystem.ts    ternak: beli, pakan, senang, produk, upgrade kandang
+    FishingSystem.ts, HouseSystem.ts, VehicleSystem.ts, CraftSystem.ts  fitur update ke-3
+    ProgressSystem.ts  skill, quest, pencapaian;  EventSystem.ts festival & event
+    TradeSystem.ts     tukar barang (atomik);  PetSystem.ts hewan peliharaan;  ChatFilter.ts filter chat
     DialogSystem.ts    menjalankan dialog dari JSON
     SaveSystem.ts      localStorage, slot, versi & migrasi
     AudioSystem.ts     efek suara sintetis
