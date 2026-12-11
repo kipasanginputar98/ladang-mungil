@@ -1,7 +1,7 @@
 // Room Colyseus: satu dunia ladang bersama. Server authoritative: client hanya mengirim aksi.
 import { Room, ServerError, type Client } from 'colyseus';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { BALANCE, MAP, NPC, ITEMS, FEED, ONLINE, FISH_BY_ID } from '../../src/data';
+import { BALANCE, MAP, NPC, ITEMS, FEED, ONLINE, FISH_BY_ID, VEHICLE_BY_ID } from '../../src/data';
 import { TILE } from '../../src/config';
 import { resolveAction, isBlocked, type Outcome } from '../../src/systems/ActionSystem';
 import { buy, sellAt } from '../../src/systems/EconomySystem';
@@ -16,6 +16,7 @@ import { cook } from '../../src/systems/CookingSystem';
 import { castLine, equipTackle, hookFish, reelFish, upgradeRod, type FishSession } from '../../src/systems/FishingSystem';
 import { DialogRunner } from '../../src/systems/DialogSystem';
 import { CHAT, EMOTE_IDS, RepeatGuard } from '../../src/systems/ChatFilter';
+import { boatable, buyPost, buyVehicle, cartPut, cartTake, dismount, mount, paint, travel } from '../../src/systems/VehicleSystem';
 import { sanitizeChat, sanitizeCode, sanitizeName, sanitizePlayerId, sanitizeRoomName } from './sanitize';
 import { RateLimiter } from './rateLimit';
 import { loadWorld, saveWorld } from './storage';
@@ -76,6 +77,11 @@ interface Live {
 }
 
 const PLAYER_SPEED = BALANCE.playerSpeed;
+/** Kendaraan yang terlihat pemain lain: 'id:warna' atau ''. */
+const vehCode = (p: PlayerData) => {
+  const r = p.vehicles?.riding;
+  return r ? `${r}:${p.vehicles!.owned[r]?.color ?? 0}` : '';
+};
 const SNAP_MS = 80; // ~12 kali per detik
 
 export class FarmRoom extends Room {
@@ -94,6 +100,7 @@ export class FarmRoom extends Room {
     fish: { perSec: 4, burst: 6 },
     house: { perSec: 6, burst: 10 },
     emote: { perSec: 1, burst: 4 },
+    veh: { perSec: 3, burst: 6 },
   });
   /** Pemain yang dikeluarkan pemilik: id -> boleh masuk lagi setelah waktu ini. */
   private kicked = new Map<string, number>();
@@ -140,6 +147,7 @@ export class FarmRoom extends Room {
     this.onMessage('sleep', (c, m) => this.onSleep(c, m));
     this.onMessage('chat', (c, m) => this.onChat(c, m));
     this.onMessage('emote', (c, m) => this.onEmote(c, m));
+    this.onMessage('veh', (c, m) => this.onVehicle(c, m));
     this.onMessage('block', (c, m) => this.onBlock(c, m));
     this.onMessage('mod', (c, m) => this.onMod(c, m));
     this.onMessage('log', (c, m) => this.onLog(c, m));
@@ -189,7 +197,7 @@ export class FarmRoom extends Room {
     p.lastSeen = Date.now();
     this.live.set(client.sessionId, { client, p, lastMoveAt: Date.now(), asleep: false, away: false, dialog: null, seenAt, pid: pubId(p.id), repeat: new RepeatGuard() });
     // 'welcome' dikirim saat client mengirim 'hello' (setelah handler pesannya siap)
-    this.broadcast('pjoin', { sid: client.sessionId, pid: pubId(p.id), name: p.name, skin: p.skin, x: p.x, y: p.y, f: p.facing }, { except: client });
+    this.broadcast('pjoin', { sid: client.sessionId, pid: pubId(p.id), name: p.name, skin: p.skin, x: p.x, y: p.y, f: p.facing, v: vehCode(p) }, { except: client });
     this.sys(`${p.name} bergabung.`);
     this.updateMeta();
     this.dirty = true;
@@ -212,7 +220,7 @@ export class FarmRoom extends Room {
       pos: { x: p.x, y: p.y, f: p.facing },
       players: [...this.live.entries()]
         .filter(([sid]) => sid !== client.sessionId)
-        .map(([sid, o]) => ({ sid, pid: o.pid, name: o.p.name, skin: o.p.skin, x: o.p.x, y: o.p.y, f: o.p.facing })),
+        .map(([sid, o]) => ({ sid, pid: o.pid, name: o.p.name, skin: o.p.skin, x: o.p.x, y: o.p.y, f: o.p.facing, v: vehCode(o.p) })),
       // kejadian yang melibatkan pemain ini selama dia offline
       notices: this.world.log.filter((e) => e.at > l.seenAt && e.ids.includes(p.id)).map((e) => e.text),
     });
@@ -343,7 +351,7 @@ export class FarmRoom extends Room {
     this.snapAcc += dt;
     if (this.snapAcc >= SNAP_MS) {
       this.snapAcc = 0;
-      const list = [...this.live.entries()].map(([sid, l]) => [sid, Math.round(l.p.x * 10) / 10, Math.round(l.p.y * 10) / 10, l.p.facing, l.asleep ? 1 : 0]);
+      const list = [...this.live.entries()].map(([sid, l]) => [sid, Math.round(l.p.x * 10) / 10, Math.round(l.p.y * 10) / 10, l.p.facing, l.asleep ? 1 : 0, vehCode(l.p)]);
       this.broadcast('snap', { t: now, p: list });
     }
   }
@@ -394,12 +402,15 @@ export class FarmRoom extends Room {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const now = Date.now();
     const dt = Math.min(1000, now - l.lastMoveAt);
-    const maxDist = (PLAYER_SPEED * dt) / 1000 * 1.6 + 8;
+    const veh = l.p.vehicles?.riding ? VEHICLE_BY_ID[l.p.vehicles.riding] : undefined;
+    const maxDist = (PLAYER_SPEED * (veh?.speed ?? 1) * dt) / 1000 * 1.6 + 8;
     const dist = Math.hypot(x - l.p.x, y - l.p.y);
     const tx = Math.floor(x / TILE);
     const ty = Math.floor((y - 3) / TILE);
     const inside = x >= 0 && y >= 0 && x <= MAP.width * TILE && y <= MAP.height * TILE;
-    if (!inside || dist > maxDist || isBlocked(tx, ty)) {
+    // perahu hanya di air, selain itu hanya di darat
+    const blocked = veh?.water ? !boatable(tx, ty) : isBlocked(tx, ty);
+    if (!inside || dist > maxDist || blocked) {
       // tolak: kembalikan pemain ke posisi terakhir yang sah
       c.send('correct', { x: l.p.x, y: l.p.y });
       return;
@@ -418,6 +429,10 @@ export class FarmRoom extends Room {
     if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
     if (!this.near(l.p, tx, ty, 2)) {
       c.send('outcome', { rid: m.rid, tx, ty, o: { t: 'fail', msg: 'Terlalu jauh.' } as Outcome, area: this.area(tx, ty) });
+      return;
+    }
+    if (l.p.vehicles?.riding) {
+      c.send('outcome', { rid: m.rid, tx, ty, o: { t: 'fail', msg: 'Turun dulu dari kendaraan.' } as Outcome, area: this.area(tx, ty) });
       return;
     }
     const sel = Number(m?.sel);
@@ -491,6 +506,9 @@ export class FarmRoom extends Room {
     const id = typeof m.id === 'string' ? m.id : '';
     const qty = Math.max(1, Math.min(99, Math.floor(Number(m.qty) || 1)));
     switch (m.op) {
+      case 'buyVehicle':
+        err = buyVehicle(v, id);
+        break;
       case 'buy': {
         const def = ITEMS[id];
         const allowed = def && (def.kind === 'seed' || def.kind === 'bait' || def.kind === 'bobber' || def.kind === 'furniture' || id === FEED.id) && def.buyPrice > 0;
@@ -628,7 +646,7 @@ export class FarmRoom extends Room {
         const tx = Math.floor(Number(m.tx));
         const ty = Math.floor(Number(m.ty));
         if (!Number.isFinite(tx) || !Number.isFinite(ty)) return reply('Posisi tidak valid.');
-        const r = castLine(v, tx, ty, this.feetTile(l.p), now, Math.random, false);
+        const r = castLine(v, tx, ty, this.feetTile(l.p), now, Math.random, l.p.vehicles?.riding === 'perahu');
         if (!r.ok) return reply(r.msg);
         l.fish = r.session;
         writeBack(v, this.world, l.p);
@@ -904,6 +922,60 @@ export class FarmRoom extends Room {
       return;
     }
     this.deliver('chat', { sid: c.sessionId, pid: l.pid, name: l.p.name, text }, l.pid);
+  }
+
+  /** Kendaraan & pos: naik/turun, cat, bak gerobak, beli pos, perjalanan cepat. */
+  private onVehicle(c: Client, m: { op?: string; id?: string; f?: string; color?: number; i?: number; j?: number; rid?: number }) {
+    const reply = (err: string | null, extra: Record<string, unknown> = {}) => c.send('res', { rid: m?.rid, err, ...extra });
+    const l = this.ok(c, 'veh');
+    if (!l) return reply('Terlalu cepat.');
+    if (l.asleep) return reply('Kamu sedang tidur.');
+    const facing = m.f === 'up' || m.f === 'down' || m.f === 'left' || m.f === 'right' ? m.f : l.p.facing;
+    const id = typeof m.id === 'string' ? m.id : '';
+    const tile = this.feetTile(l.p);
+    const v = view(this.world, l.p);
+    let r: { err: string | null; to?: { x: number; y: number } } = { err: null };
+    switch (m.op) {
+      case 'mount':
+        r = mount(v, id, tile, facing);
+        break;
+      case 'dismount':
+        r = dismount(v, tile, facing);
+        break;
+      case 'paint':
+        r.err = paint(v, id, Math.floor(Number(m.color)));
+        break;
+      case 'cartPut':
+        r.err = cartPut(v, Math.floor(Number(m.i)));
+        break;
+      case 'cartTake':
+        r.err = cartTake(v, Math.floor(Number(m.j)));
+        break;
+      case 'buyPost': {
+        // beli di tiang pos itu sendiri
+        const post = MAP.objects.posts.find((p) => p.id === id);
+        if (!post || !this.near(l.p, post.x, post.y, 2)) return reply('Berdiri di dekat pos itu untuk membelinya.');
+        r.err = buyPost(v, id);
+        break;
+      }
+      case 'travel':
+        r = travel(v, tile, id);
+        break;
+      default:
+        return reply('Perintah tidak dikenal.');
+    }
+    if (!r.err) {
+      writeBack(v, this.world, l.p);
+      if (r.to) {
+        l.p.x = r.to.x * TILE + TILE / 2;
+        l.p.y = r.to.y * TILE + TILE - 1;
+        l.p.facing = facing;
+        l.lastMoveAt = Date.now();
+      }
+      this.dirty = true;
+    }
+    this.sendMe(l);
+    reply(r.err, r.to ? { to: r.to } : {});
   }
 
   private onEmote(c: Client, m: { e?: string }) {

@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { PixelCanvas, rng, SheetBuilder } from './PixelCanvas';
 import { P } from './palette';
-import { ANIMALS, CROPS, FISH, FISHING, FORAGE, FURNITURE, MINING, RECIPES, type FurnitureDef, type AnimalDef, type CropDef, type FishDef, type ForageDef, type OreDef } from '../data';
+import { ANIMALS, CROPS, FISH, FISHING, FORAGE, FURNITURE, MINING, RECIPES, VEHICLES, type FurnitureDef, type AnimalDef, type CropDef, type FishDef, type ForageDef, type OreDef } from '../data';
 import { TILE, TILE_COUNT } from '../config';
 
 type Facing = 'down' | 'up' | 'left' | 'right';
@@ -693,6 +693,93 @@ function stumpFrame(): PixelCanvas {
   pc.outline(P.outline);
   return pc;
 }
+
+// ---------- kendaraan (dua lapis: dasar + cat putih yang diwarnai dengan tint) ----------
+const PW = '#ffffff';
+const PS = '#c4c4c4';
+function vehicleShape(id: string, side: boolean): PixelCanvas {
+  const wheel = (pc: PixelCanvas, x: number, y: number, r: number) => pc.disc(x, y, r, '#3a3040').disc(x, y, Math.max(0.6, r - 1.6), '#9a9aa6').set(Math.round(x), Math.round(y), '#3a3040');
+  let pc: PixelCanvas;
+  if (id === 'sepeda') {
+    if (side) {
+      pc = new PixelCanvas(22, 14);
+      wheel(pc, 5, 10, 3.5); wheel(pc, 16, 10, 3.5);
+      for (let i = 0; i < 9; i++) pc.set(6 + i, 7, PW);
+      for (let i = 0; i < 4; i++) pc.set(5 + Math.floor(i / 2), 9 - i, PW).set(15 - Math.floor(i / 3), 9 - i, PS);
+      pc.rect(7, 5, 4, 1, '#3a3040').rect(14, 4, 3, 1, '#3a3040').set(15, 5, PW);
+    } else {
+      pc = new PixelCanvas(10, 14);
+      pc.rect(4, 6, 2, 8, '#3a3040').rect(4, 7, 2, 2, '#9a9aa6');
+      pc.rect(1, 4, 8, 1, PW).rect(3, 5, 4, 1, PS).rect(0, 4, 1, 1, '#3a3040').rect(9, 4, 1, 1, '#3a3040');
+    }
+  } else if (id === 'gerobak') {
+    if (side) {
+      pc = new PixelCanvas(24, 14);
+      pc.rect(2, 3, 16, 7, PW).rect(2, 3, 16, 1, PS).rect(2, 9, 16, 1, PS);
+      for (const x of [6, 10, 14]) pc.rect(x, 4, 1, 5, PS);
+      pc.rect(18, 7, 6, 1, P.woodDark);
+      wheel(pc, 10, 10, 3.5);
+    } else {
+      pc = new PixelCanvas(18, 14);
+      pc.rect(1, 2, 16, 8, PW).rect(1, 2, 16, 2, PS).rect(3, 4, 12, 4, '#8a6a4a');
+      wheel(pc, 2, 11, 2.5); wheel(pc, 15, 11, 2.5);
+    }
+  } else if (id === 'kuda') {
+    if (side) {
+      pc = new PixelCanvas(22, 16);
+      pc.rect(4, 5, 12, 6, PW).rect(4, 10, 12, 1, PS);
+      pc.rect(15, 1, 3, 6, PW).rect(17, 2, 4, 3, PW).rect(20, 3, 1, 2, PS).set(18, 2, '#3a3040');
+      pc.rect(14, 1, 2, 5, '#3a2e2a').rect(2, 5, 2, 4, '#3a2e2a').set(1, 8, '#3a2e2a');
+      for (const x of [5, 7, 13, 15]) pc.rect(x, 11, 1, 4, PS).set(x, 15, '#3a3040');
+      pc.rect(8, 4, 5, 2, '#a0402e');
+    } else {
+      pc = new PixelCanvas(12, 16);
+      pc.rect(3, 4, 6, 8, PW).rect(4, 0, 4, 5, PW).rect(4, 0, 4, 1, '#3a2e2a').set(4, 2, '#3a3040').set(7, 2, '#3a3040');
+      pc.rect(3, 6, 6, 2, '#a0402e');
+      for (const x of [3, 8]) pc.rect(x, 12, 1, 4, PS);
+    }
+  } else {
+    if (side) {
+      pc = new PixelCanvas(26, 12);
+      pc.rect(2, 4, 22, 4, PW).rect(4, 8, 18, 2, PS).rect(0, 3, 3, 2, PW).rect(23, 3, 3, 2, PW);
+      pc.rect(3, 4, 20, 1, P.woodDark).rect(10, 5, 6, 2, P.wood);
+    } else {
+      pc = new PixelCanvas(14, 22);
+      pc.rect(2, 3, 10, 16, PW).rect(4, 1, 6, 2, PW).rect(5, 19, 4, 2, PS).rect(3, 4, 8, 14, P.wood).rect(3, 10, 8, 2, P.woodDark);
+    }
+  }
+  pc.outline(P.outline);
+  return pc;
+}
+function splitPaint(pc: PixelCanvas, paint: boolean): PixelCanvas {
+  const o = new PixelCanvas(pc.w, pc.h);
+  for (let y = 0; y < pc.h; y++)
+    for (let x = 0; x < pc.w; x++) {
+      const c = pc.get(x, y);
+      const isPaint = c === PW || c === PS;
+      if (c && isPaint === paint) o.set(x, y, c);
+    }
+  return o;
+}
+function iconVehicle(id: string, hex: string): PixelCanvas {
+  const big = vehicleShape(id, true);
+  const ic = new PixelCanvas(16, 16);
+  const k = Math.max(big.w, big.h) / 16;
+  const shade = (c: string) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.78).toString(16).padStart(2, '0')).join('');
+  for (let y = 0; y < 16; y++)
+    for (let x = 0; x < 16; x++) {
+      const c = big.get(Math.floor(x * k), Math.floor(y * k) - Math.round((16 - big.h / k) / 2 * k));
+      if (c) ic.set(x, y, c === PW ? hex : c === PS ? shade(hex) : c);
+    }
+  return ic;
+}
+function postFrame(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  pc.rect(7, 4, 2, 11, P.woodDark).rect(2, 3, 12, 5, P.wood).rect(2, 3, 12, 1, P.woodLight).rect(13, 4, 2, 3, P.wood).set(15, 5, P.wood);
+  pc.rect(4, 5, 7, 1, '#f2e6c9').rect(4, 6, 4, 1, '#f2e6c9').rect(6, 14, 4, 1, '#5a4a3a');
+  pc.outline(P.outline);
+  return pc;
+}
 function iconWood(): PixelCanvas {
   const pc = new PixelCanvas(16, 16);
   for (const [x, y] of [[2, 8], [6, 4], [8, 9]]) {
@@ -886,6 +973,16 @@ export function generateTextures(scene: Phaser.Scene): void {
   sheet.add('stump', stumpFrame());
   sheet.add('icon_wood', iconWood());
   sheet.add('icon_axe', iconAxe());
+  sheet.add('post', postFrame());
+  for (const v of VEHICLES.vehicles) {
+    for (const side of [true, false]) {
+      const shape = vehicleShape(v.id, side);
+      const k = side ? 'h' : 'v';
+      sheet.add(`veh_${v.id}_${k}`, splitPaint(shape, false));
+      sheet.add(`veh_${v.id}_${k}_paint`, splitPaint(shape, true));
+    }
+    sheet.add(`icon_veh_${v.id}`, iconVehicle(v.id, VEHICLES.colors[0].hex));
+  }
   RECIPES.cooking.forEach((r, i) => sheet.add(`icon_food_${r.id}`, iconFood(i)));
   for (const f of FURNITURE) {
     sheet.add(`furn_${f.id}`, furniture(f));

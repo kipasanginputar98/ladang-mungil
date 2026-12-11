@@ -13,6 +13,7 @@ import fishingJson from './fishing.json';
 import houseJson from './house.json';
 import furnitureJson from './furniture.json';
 import recipesJson from './recipes.json';
+import vehiclesJson from './vehicles.json';
 
 export type SeasonId = 'semi' | 'panas' | 'gugur' | 'dingin';
 
@@ -188,6 +189,24 @@ export interface RecipeDef {
   sell: number;
 }
 export const RECIPES = recipesJson as unknown as { cooking: RecipeDef[] };
+
+export interface VehicleDef {
+  id: string;
+  name: string;
+  price: number;
+  cost: Record<string, number>;
+  speed: number;
+  water: boolean;
+  storage: number;
+  desc: string;
+}
+export const VEHICLES = vehiclesJson as unknown as {
+  vehicles: VehicleDef[];
+  colors: { name: string; hex: string }[];
+  paintPrice: number;
+  posts: { base: number; perTile: number; round: number; free: string[] };
+};
+export const VEHICLE_BY_ID: Record<string, VehicleDef> = Object.fromEntries(VEHICLES.vehicles.map((v) => [v.id, v]));
 
 export const CROPS: CropDef[] = cropsJson.crops as CropDef[];
 export const CROP_BY_ID: Record<string, CropDef> = Object.fromEntries(CROPS.map((c) => [c.id, c]));

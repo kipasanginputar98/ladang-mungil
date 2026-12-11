@@ -41,6 +41,10 @@ export const EV = {
   REQUEST_SLEEP: 'request-sleep', // UI -> Farm setelah konfirmasi tidur
   QUIT_TO_MENU: 'quit-to-menu',
   OPEN_PAUSE: 'open-pause',
+  OPEN_VEHICLE: 'open-vehicle', // panel kendaraan (naik, cat, bak gerobak)
+  OPEN_TRAVEL: 'open-travel', // ({x,y} tile pemain) panel pos perjalanan cepat
+  RIDE: 'ride', // (id kendaraan | null untuk turun)
+  TRAVEL_TO: 'travel-to', // (tx, ty, nama pos)
   OPEN_CHAT: 'open-chat', // (pid penerima bisikan | null)
   ANIMALS_CHANGED: 'animals-changed',
   // ---- mode online (dikirim oleh net/NetSession) ----

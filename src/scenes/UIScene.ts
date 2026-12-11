@@ -24,6 +24,8 @@ import type { ChatMsg, NoteMsg } from '../core/ctx';
 import { FishingOverlay } from '../ui/FishingOverlay';
 import { FishBook } from '../ui/FishBook';
 import { HousePanel, type VisitData } from '../ui/HousePanel';
+import { VehiclePanel } from '../ui/VehiclePanel';
+import { TravelPanel } from '../ui/TravelPanel';
 import type { Minigame } from '../systems/FishMinigame';
 
 export class UIScene extends Phaser.Scene {
@@ -64,7 +66,10 @@ export class UIScene extends Phaser.Scene {
       bus.on(ev, fn, this);
       this.cleanup.push(() => bus.off(ev, fn, this));
     };
-    on(EV.STATE_CHANGED, () => this.hud?.refresh());
+    on(EV.STATE_CHANGED, () => {
+      this.hud?.refresh();
+      this.touch?.refresh();
+    });
     on(EV.INVENTORY_CHANGED, () => {
       this.hotbar?.refresh();
       this.touch?.refresh();
@@ -79,6 +84,16 @@ export class UIScene extends Phaser.Scene {
       this.closeModalSilently();
       this.open('house', new HousePanel(this, this.area, () => this.close(), visit));
       this.reopen = () => bus.emit(EV.OPEN_HOUSE, visit);
+    });
+    on(EV.OPEN_VEHICLE, () => {
+      this.closeModalSilently();
+      this.open('vehicle', new VehiclePanel(this, this.area, () => this.close()));
+      this.reopen = () => bus.emit(EV.OPEN_VEHICLE);
+    });
+    on(EV.OPEN_TRAVEL, (from: { x: number; y: number }) => {
+      this.closeModalSilently();
+      this.open('travel', new TravelPanel(this, this.area, () => this.close(), from));
+      this.reopen = () => bus.emit(EV.OPEN_TRAVEL, from);
     });
     on(EV.OPEN_FISHBOOK, () => {
       this.closeModalSilently();
@@ -203,8 +218,9 @@ export class UIScene extends Phaser.Scene {
       const joy = { x: L + joyR + m, y: ctrlY, r: joyR };
       const act = { x: R - actR - m, y: ctrlY + joyR - actR, r: actR };
       const bag = { x: act.x - actR - bagR - 2 * m, y: act.y - actR - bagR + 4 * s, r: bagR };
+      const ride = { x: act.x + 4 * s, y: act.y - actR - bagR - 6 * s, r: bagR };
       const zone = { x: 0, y: h * 0.35, w: w * 0.5, h: h * 0.65 };
-      this.touch = new TouchControls(this, s, { joy, act, bag, zone });
+      this.touch = new TouchControls(this, s, { joy, act, bag, ride, zone });
     }
     this.hotbar = new Hotbar(this, hbX, hbY, s);
     this.toastY = Tp + this.hud.height + 4 * s;

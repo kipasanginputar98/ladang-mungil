@@ -5,7 +5,7 @@ import { Client, type Room } from '@colyseus/sdk';
 import { ctx, type ChatMsg, type NetLike, type NoteMsg, type PublicHouse, type RemoteInfo } from '../core/ctx';
 import { CHAT } from '../systems/ChatFilter';
 import { bus, EV } from '../core/events';
-import type { AnimalState, FishingState, HouseState, WoodState, ForageState, GameState, MineState, PenState, Plot, Slot } from '../core/state';
+import type { AnimalState, FishingState, HouseState, WoodState, ForageState, GameState, MineState, PenState, Plot, Slot, VehicleState } from '../core/state';
 import type { DaySummary } from '../systems/DaySystem';
 import { playerId, playerName, serverUrl, setLastRoom } from './config';
 
@@ -64,6 +64,8 @@ interface MeMsg {
   dailySold?: { day: string; counts: Record<string, number> };
   blocked?: string[];
   pid?: string;
+  vehicles?: VehicleState;
+  posts?: string[];
 }
 
 export interface Pos {
@@ -285,6 +287,8 @@ export class NetSession implements NetLike {
     s.maxEnergy = me.maxEnergy;
     s.dailySold = me.dailySold;
     this.blocked = me.blocked ?? [];
+    if (me.vehicles) s.vehicles = me.vehicles;
+    s.posts = me.posts ?? [];
     if (me.pid) this.pid = me.pid;
     bus.emit(EV.NET_WILD);
   }
@@ -460,7 +464,7 @@ export class NetSession implements NetLike {
         bus.emit(EV.STATE_CHANGED);
       }
     });
-    r.onMessage('snap', (m: { t: number; p: [string, number, number, string, number][] }) => {
+    r.onMessage('snap', (m: { t: number; p: [string, number, number, string, number, string?][] }) => {
       this.playerCount = m.p.length;
       bus.emit(EV.NET_SNAP, m.p);
     });

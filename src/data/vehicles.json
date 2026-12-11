@@ -1,0 +1,18 @@
+{
+  "vehicles": [
+    { "id": "sepeda", "name": "Sepeda", "price": 1200, "cost": {}, "speed": 1.6, "water": false, "storage": 0, "desc": "Cepat di darat." },
+    { "id": "gerobak", "name": "Gerobak", "price": 600, "cost": { "wood": 30 }, "speed": 1.15, "water": false, "storage": 12, "desc": "Agak lambat, tapi punya bak 12 slot." },
+    { "id": "kuda", "name": "Kuda", "price": 5000, "cost": {}, "speed": 1.9, "water": false, "storage": 0, "desc": "Paling cepat di darat." },
+    { "id": "perahu", "name": "Perahu", "price": 2000, "cost": { "wood": 80, "ore_iron": 10 }, "speed": 1.4, "water": true, "storage": 0, "desc": "Naik dari dermaga. Bisa ke laut dalam untuk memancing." }
+  ],
+  "colors": [
+    { "name": "Merah", "hex": "#d0503f" },
+    { "name": "Biru", "hex": "#4f8fd6" },
+    { "name": "Hijau", "hex": "#5aa64a" },
+    { "name": "Kuning", "hex": "#e8c440" },
+    { "name": "Ungu", "hex": "#9a62c8" },
+    { "name": "Cokelat", "hex": "#9a6a3e" }
+  ],
+  "paintPrice": 150,
+  "posts": { "base": 150, "perTile": 6, "round": 50, "free": ["desa"] }
+}

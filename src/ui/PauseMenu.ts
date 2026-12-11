@@ -98,6 +98,7 @@ export class PauseMenu implements Modal {
     const net = ctx.net;
     const items: ListItem[] = [{ label: 'Lanjut main', onSelect: () => this.onClose() }];
     const book = ctx.state.fishing?.book ?? {};
+    if (Object.keys(ctx.state.vehicles?.owned ?? {}).length) items.push({ label: 'Kendaraan', right: 'V', onSelect: () => bus.emit(EV.OPEN_VEHICLE) });
     items.push({ label: 'Buku ikan', right: `${FISH.filter((f) => book[f.id]?.n).length}/${FISH.length}`, onSelect: () => bus.emit(EV.OPEN_FISHBOOK) });
     if (net) {
       items.push({ label: `Room: ${net.code}`, right: net.isPrivate ? 'privat' : 'publik', onSelect: () => bus.emit(EV.TOAST, `Bagikan kode ${net.code} ke teman supaya bisa bergabung.`) });

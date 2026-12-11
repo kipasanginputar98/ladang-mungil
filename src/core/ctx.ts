@@ -70,6 +70,8 @@ export interface RemoteInfo {
   x: number;
   y: number;
   f: string;
+  /** Kendaraan yang sedang dinaiki ('id:warna'). */
+  v?: string;
 }
 
 export interface PublicHouse {
@@ -78,7 +80,7 @@ export interface PublicHouse {
   visit: boolean;
 }
 
-export type ModalName = 'dialog' | 'shop' | 'bag' | 'pause' | 'sleep' | 'book' | 'house' | null;
+export type ModalName = 'dialog' | 'shop' | 'bag' | 'pause' | 'sleep' | 'book' | 'house' | 'vehicle' | 'travel' | null;
 
 export const ctx = {
   state: newGameState() as GameState,

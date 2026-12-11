@@ -15,6 +15,8 @@ import { Npc } from '../entities/Npc';
 import { Animal } from '../entities/Animal';
 import { RemotePlayer } from '../entities/RemotePlayer';
 import { Bubbles } from '../entities/Bubbles';
+import { VehicleSprite } from '../entities/VehicleSprite';
+import { blockedFor, dismount, isPost, mount, riding, speedMul, vehicles } from '../systems/VehicleSystem';
 import { CHAT } from '../systems/ChatFilter';
 import type { ChatMsg } from '../core/ctx';
 import { skinPrefix } from '../art/generate';
@@ -54,6 +56,8 @@ export class FarmScene extends Phaser.Scene {
   // ---- online ----
   private remotes = new Map<string, RemotePlayer>();
   private bubbles!: Bubbles;
+  private veh!: VehicleSprite;
+  private postImgs: Phaser.GameObjects.Image[] = [];
   private sendAcc = 0;
   private lastSent = { x: 0, y: 0, f: '' };
 
@@ -198,8 +202,14 @@ export class FarmScene extends Phaser.Scene {
     if (net && this.walkable(s.player.x, s.player.y)) this.player.setPosition(net.pos.x, net.pos.y);
     this.player.face(s.player.facing);
     this.npc = new Npc(this, MAP.objects.npc.spawn, MAP.objects.npc.route);
-    this.physics.add.collider(this.player, this.layer);
-    this.physics.add.collider(this.player, solids);
+    // di perahu: air tidak menghalangi (daratan dicegah manual di boatClamp)
+    this.physics.add.collider(this.player, this.layer, undefined, () => !riding(ctx.state)?.water);
+    this.physics.add.collider(this.player, solids, undefined, () => !riding(ctx.state)?.water);
+    this.veh = new VehicleSprite(this);
+    this.syncVehicle();
+    this.events.on('postupdate', () => this.veh.update(this.player.x, this.player.y, this.player.facing, this.player.y));
+    // tiang pos perjalanan cepat
+    for (const p of MAP.objects.posts) this.postImgs.push(this.add.image(p.x * TILE + 8, p.y * TILE + 16, 'atlas', 'post').setOrigin(0.5, 1).setDepth(DEPTH.WORLD + p.y * TILE + 15));
     this.physics.add.collider(this.player, this.npc);
     this.physics.add.collider(this.npc, solids);
 
@@ -243,6 +253,18 @@ export class FarmScene extends Phaser.Scene {
     on(EV.MODAL_CLOSED, () => (this.npc.talking = false));
     on(EV.ANIMALS_CHANGED, () => this.syncAnimals());
     on(EV.NET_HOUSES, () => this.syncHouses());
+    on(EV.STATE_CHANGED, () => this.syncVehicle());
+    on(EV.RIDE, (id: string | null) => void this.rideOp(id ? 'mount' : 'dismount', id));
+    on(EV.TRAVEL_TO, (tx: number, ty: number, name: string) => {
+      const cam = this.cameras.main;
+      cam.fadeOut(180, 0, 0, 0);
+      cam.once('camerafadeoutcomplete', () => {
+        this.teleport(tx, ty);
+        this.player.face('down');
+        cam.fadeIn(220, 0, 0, 0);
+        this.toast(`Tiba di pos ${name}.`);
+      });
+    });
     this.bubbles = new Bubbles(this);
     if (net) {
       // gelembung di atas kepala (bisikan tidak ditampilkan supaya tetap rahasia)
@@ -262,10 +284,12 @@ export class FarmScene extends Phaser.Scene {
         this.remotes.get(sid)?.destroy();
         this.remotes.delete(sid);
       });
-      on(EV.NET_SNAP, (list: [string, number, number, string, number][]) => {
-        for (const [sid, x, y, f, asleep] of list) {
+      on(EV.NET_SNAP, (list: [string, number, number, string, number, string?][]) => {
+        for (const [sid, x, y, f, asleep, v] of list) {
           if (sid === ctx.net?.sid) continue;
-          this.remotes.get(sid)?.push(x, y, f, !!asleep);
+          const r = this.remotes.get(sid);
+          r?.push(x, y, f, !!asleep);
+          r?.setVehicle(v);
         }
       });
       on(EV.NET_FX, (sid: string, tx: number, ty: number, o: Outcome) => {
@@ -579,6 +603,8 @@ export class FarmScene extends Phaser.Scene {
       return this.fail('Hadap ke air (danau, sungai, atau laut) lalu lempar kail.');
     }
     if (kind === 'bait' || kind === 'bobber') return void this.equipTackle();
+    if (isPost(tx, ty)) return void bus.emit(EV.OPEN_TRAVEL, this.player.tile);
+    if (riding(ctx.state)) return this.fail('Turun dulu dari kendaraan (tombol V / TURUN).');
     const home = regionAtHouse(tx, ty);
     if (home) return void this.enterHouse(home.id);
     if (inRect(shop, tx, ty)) return this.applyOutcome({ t: 'shop' }, tx, ty);
@@ -840,7 +866,66 @@ export class FarmScene extends Phaser.Scene {
   private addRemote(o: RemoteInfo): void {
     if (o.sid === ctx.net?.sid) return;
     this.remotes.get(o.sid)?.destroy();
-    this.remotes.set(o.sid, new RemotePlayer(this, o.sid, o.name, o.skin, o.x, o.y, o.f));
+    const r = new RemotePlayer(this, o.sid, o.name, o.skin, o.x, o.y, o.f);
+    r.setVehicle(o.v);
+    this.remotes.set(o.sid, r);
+  }
+
+  // ---------- kendaraan ----------
+  /** Samakan gambar & kecepatan kendaraan dengan state (setelah naik/turun/cat, atau data server). */
+  syncVehicle(): void {
+    const s = ctx.state;
+    const v = riding(s);
+    this.veh.set(v ? `${v.id}:${vehicles(s).owned[v.id]?.color ?? 0}` : null);
+    this.player.speedMul = speedMul(s);
+    this.player.riding = !!v;
+  }
+
+  /** Perahu: jangan biarkan masuk daratan (cek tile di depan kaki per sumbu). */
+  private boatClamp(dir: { x: number; y: number }): { x: number; y: number } {
+    if (!riding(ctx.state)?.water) return dir;
+    const f = this.player.feet;
+    const ok = (dx: number, dy: number) => !blockedFor(ctx.state, Math.floor((f.x + dx) / TILE), Math.floor((f.y + dy) / TILE));
+    const out = { ...dir };
+    if (out.x && !ok(Math.sign(out.x) * 7, 0)) out.x = 0;
+    if (out.y && !ok(0, Math.sign(out.y) * 5)) out.y = 0;
+    if (out.x && out.y && !ok(Math.sign(out.x) * 7, Math.sign(out.y) * 5)) out.y = 0;
+    return out;
+  }
+
+  /** Tombol V / NAIK-TURUN: turun kalau sedang naik; naik kalau cuma punya satu; selain itu buka panel. */
+  toggleRide(id?: string): void {
+    const s = ctx.state;
+    const st = vehicles(s);
+    const owned = Object.keys(st.owned);
+    if (!owned.length) return this.fail('Belum punya kendaraan. Beli di kios Pak Rimba (tab Alat).');
+    if (!st.riding && !id) {
+      if (owned.length > 1) return void bus.emit(EV.OPEN_VEHICLE);
+      id = owned[0];
+    }
+    void this.rideOp(st.riding ? 'dismount' : 'mount', id ?? null);
+  }
+
+  private async rideOp(op: 'mount' | 'dismount', id: string | null): Promise<void> {
+    const s = ctx.state;
+    const tile = this.player.tile;
+    const facing = this.player.facing;
+    let res: { err: string | null; to?: { x: number; y: number } };
+    if (ctx.net) {
+      const r = await ctx.net.request('veh', { op, id, f: facing });
+      res = { err: (r.err as string | null) ?? null, to: r.to as { x: number; y: number } | undefined };
+    } else res = op === 'mount' ? mount(s, id!, tile, facing) : dismount(s, tile, facing);
+    if (res.err) return this.fail(res.err);
+    if (res.to) this.teleport(res.to.x, res.to.y);
+    this.syncVehicle();
+    ctx.audio.play(op === 'mount' ? 'coin' : 'click');
+    bus.emit(EV.STATE_CHANGED);
+  }
+
+  teleport(tx: number, ty: number): void {
+    this.player.setPosition(tx * TILE + TILE / 2, ty * TILE + TILE - 1);
+    (this.player.body as Phaser.Physics.Arcade.Body).reset(this.player.x, this.player.y);
+    this.lastSent = { x: -1, y: -1, f: '' };
   }
 
   /** Kirim posisi sendiri ke server ~12x per detik (hanya kalau berubah). */
@@ -1054,7 +1139,8 @@ export class FarmScene extends Phaser.Scene {
     if (inp.consume('menu')) bus.emit(EV.OPEN_PAUSE);
 
     // gerak
-    const moving = this.player.move(inp.move(), time);
+    if (inp.consume('ride')) this.toggleRide();
+    const moving = this.player.move(this.boatClamp(inp.move()), time);
     if (moving) {
       this.stepTimer -= delta;
       if (this.stepTimer <= 0) {

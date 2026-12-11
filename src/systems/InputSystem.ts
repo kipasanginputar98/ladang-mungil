@@ -12,6 +12,7 @@ export type Action =
   | 'menu'
   | 'next'
   | 'prev'
+  | 'ride'
   | (typeof SLOT_ACTIONS)[number];
 
 const KEYMAP: Record<string, Action> = {
@@ -34,6 +35,7 @@ const KEYMAP: Record<string, Action> = {
   KeyP: 'menu',
   KeyQ: 'prev',
   KeyR: 'next',
+  KeyV: 'ride',
   Digit1: 'slot1',
   Digit2: 'slot2',
   Digit3: 'slot3',

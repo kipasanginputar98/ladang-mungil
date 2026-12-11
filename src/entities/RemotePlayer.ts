@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import { DEPTH } from '../config';
 import type { Facing } from '../core/state';
 import { skinPrefix } from '../art/generate';
+import { VehicleSprite } from './VehicleSprite';
 
 /** Tampilkan pemain lain sedikit di masa lalu, supaya selalu ada dua titik untuk diinterpolasi. */
 const DELAY_MS = 120;
@@ -22,6 +23,8 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
   private label: Phaser.GameObjects.Text;
   private zzz: Phaser.GameObjects.Image;
   private prefix: string;
+  private veh: VehicleSprite;
+  private vcode = '';
   facing: Facing = 'down';
 
   constructor(
@@ -52,6 +55,7 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
       .setOrigin(0.5, 1)
       .setDepth(DEPTH.FX - 1);
     this.zzz = scene.add.image(x + 6, y - 18, 'atlas', 'zzz').setVisible(false).setDepth(DEPTH.FX - 1);
+    this.veh = new VehicleSprite(scene);
     this.face(f as Facing);
     this.push(x, y, f, false);
   }
@@ -60,6 +64,14 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
     if (!['down', 'up', 'left', 'right'].includes(f)) f = 'down';
     this.facing = f;
     this.setFrame(`${this.prefix}_${f}_0`);
+  }
+
+  /** Kendaraan yang sedang dinaiki ('id:warna' atau ''). */
+  setVehicle(code: string | undefined): void {
+    const c = code ?? '';
+    if (c === this.vcode) return;
+    this.vcode = c;
+    this.veh.set(c);
   }
 
   /** Tambah posisi baru dari server (dicap waktu lokal saat diterima). */
@@ -94,7 +106,10 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
     const moved = Math.hypot(x - this.x, y - this.y);
     this.setPosition(x, y);
     if (cur) {
-      if (moved > 0.05) {
+      if (moved > 0.05 && this.vcode) {
+        if (this.anims.isPlaying) this.anims.stop();
+        this.face(cur.f);
+      } else if (moved > 0.05) {
         this.facing = cur.f;
         this.anims.play(`${this.prefix}_walk_${cur.f}`, true);
       } else if (this.anims.isPlaying) {
@@ -108,12 +123,14 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
     this.shadow.setPosition(this.x, this.y).setDepth(DEPTH.WORLD + this.y - 20);
     this.label.setPosition(Math.round(this.x), Math.round(this.y - 17));
     this.zzz.setPosition(this.x + 7, this.y - 22);
+    this.veh.update(this.x, this.y, this.facing, this.y, this.visible);
   }
 
   destroy(fromScene?: boolean): void {
     this.shadow?.destroy();
     this.label?.destroy();
     this.zzz?.destroy();
+    this.veh?.destroy();
     super.destroy(fromScene);
   }
 }

@@ -133,6 +133,21 @@ export interface GameState {
   dailySold?: { day: string; counts: Record<string, number> };
   house?: HouseState;
   woods?: WoodState;
+  vehicles?: VehicleState;
+  /** Pos perjalanan cepat yang sudah dibeli. */
+  posts?: string[];
+}
+
+/** Kendaraan milik pemain. Tidak pernah diletakkan di dunia, jadi tidak bisa dicuri. */
+export interface VehicleState {
+  owned: Record<string, { color: number }>;
+  riding: string | null;
+  /** Bak gerobak. */
+  cart: (Slot | null)[];
+}
+
+export function newVehicles(): VehicleState {
+  return { owned: {}, riding: null, cart: [] };
 }
 
 export function newHouse(): HouseState {

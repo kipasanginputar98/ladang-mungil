@@ -2,7 +2,7 @@
 // dan jembatan ke logika game client (GameState "pandangan pemain").
 import { sha256Hex } from '../../src/systems/sha256';
 import { BALANCE, REGIONS, SEASONS } from '../../src/data';
-import { newFishing, newGameState, newHouse, type FishingState, type HouseState, type Placed, type WoodState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing } from '../../src/core/state';
+import { newFishing, newGameState, newHouse, type FishingState, type HouseState, type VehicleState, type Placed, type WoodState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing } from '../../src/core/state';
 import { refreshMine } from '../../src/systems/MiningSystem';
 import { refreshWood } from '../../src/systems/WoodSystem';
 import { giveTool } from '../../src/systems/SaveSystem';
@@ -67,6 +67,8 @@ export interface PlayerData {
   dailySold?: { day: string; counts: Record<string, number> };
   house: HouseState;
   woods?: WoodState;
+  vehicles?: VehicleState;
+  posts?: string[];
   /** Id publik pemain yang diblokir (chat, bisikan, emote tidak sampai). */
   blocked?: string[];
 }
@@ -316,6 +318,8 @@ export function view(w: WorldData, p: PlayerData): GameState {
     dailySold: p.dailySold,
     house: p.house,
     woods: p.woods,
+    vehicles: p.vehicles,
+    posts: p.posts ?? [],
   };
 }
 
@@ -339,6 +343,8 @@ export function writeBack(v: GameState, w: WorldData, p: PlayerData): void {
   if (v.house) p.house = v.house;
   p.maxEnergy = v.maxEnergy;
   p.woods = v.woods;
+  if (v.vehicles) p.vehicles = v.vehicles;
+  p.posts = v.posts;
   if (v.forage) w.forage = v.forage;
   w.plots = v.plots;
 }
@@ -367,6 +373,8 @@ export function privateData(p: PlayerData) {
     house: p.house,
     woods: p.woods,
     blocked: p.blocked ?? [],
+    vehicles: p.vehicles,
+    posts: p.posts ?? [],
     pid: pubId(p.id),
   };
 }
@@ -490,6 +498,7 @@ export function endWorldDay(w: WorldData, fainted: Set<string>, lenient = false)
     p.x = door.x;
     p.y = door.y;
     p.facing = 'down';
+    if (p.vehicles) p.vehicles.riding = null;
   }
   ensureDaily(w);
   return {

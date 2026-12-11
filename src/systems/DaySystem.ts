@@ -32,6 +32,7 @@ export function endDay(s: GameState, fainted: boolean): DaySummary {
   s.talkedToday = false;
   const door = doorTile(myRegionId(s));
   s.player = { x: door.x, y: door.y, facing: 'down' };
+  if (s.vehicles) s.vehicles.riding = null; // bangun di rumah: kendaraan disimpan
   return {
     earned,
     fainted,

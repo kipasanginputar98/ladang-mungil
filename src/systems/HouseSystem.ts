@@ -35,7 +35,7 @@ export function maxEnergyFor(s: GameState): number {
 }
 
 /** Cek & bayar biaya (uang + bahan). null = berhasil. */
-function pay(s: GameState, price: number, cost: Record<string, number> = {}): string | null {
+export function pay(s: GameState, price: number, cost: Record<string, number> = {}): string | null {
   if (s.gold < price) return `Butuh ${price}G.`;
   for (const [id, n] of Object.entries(cost)) if (countItem(s, id) < n) return `Butuh ${n} ${ITEMS[id]?.name ?? id} (punya ${countItem(s, id)}).`;
   s.gold -= price;

@@ -11,6 +11,8 @@ import { ANIMALS, FEED, FISHING, FURNITURE, ONLINE } from '../data';
 import { seasonName } from '../systems/TimeSystem';
 import { nextPickaxe, pickaxeDef, upgradePickaxe } from '../systems/MiningSystem';
 import { countItem } from '../systems/InventorySystem';
+import { buyVehicle } from '../systems/VehicleSystem';
+import { VEHICLES } from '../data';
 import { ListMenu, type ListItem } from './ListMenu';
 import type { Area, Modal } from './Modal';
 import { button, panel, text, type Button } from './widgets';
@@ -177,6 +179,26 @@ export class ShopPanel implements Modal {
           }
         : { label: `${pickaxeDef(st).name} (level tertinggi)`, icon: 'icon_pickaxe', enabled: false, onSelect: () => {} };
       items = [pick];
+      // kendaraan: dibeli sekali, lalu dinaiki dengan V / tombol NAIK
+      for (const vd of VEHICLES.vehicles) {
+        const own = !!st.vehicles?.owned[vd.id];
+        const mats = Object.entries(vd.cost);
+        const matTxt = mats.map(([k, q]) => `${q} ${ITEMS[k]?.name ?? k}`).join(', ');
+        items.push({
+          label: own ? `${vd.name} ✓` : `${vd.name}${matTxt ? ` (+${matTxt})` : ''}`,
+          right: own ? 'punya' : `${vd.price}G`,
+          icon: `icon_veh_${vd.id}`,
+          enabled: !own && st.gold >= vd.price && mats.every(([k, q]) => countItem(st, k) >= q),
+          onSelect: () => {
+            const err = net(buyVehicle(st, vd.id), { op: 'buyVehicle', id: vd.id });
+            fail(err);
+            if (!err) {
+              bus.emit(EV.TOAST, `${vd.name} jadi milikmu! ${vd.desc} Tekan V / tombol NAIK.`);
+              bus.emit(EV.STATE_CHANGED);
+            }
+          },
+        });
+      }
       if (ctx.net) items.push(...ONLINE.defense.map((d) => ({
         label: own[d.id] ? `${d.name} ✓` : d.name,
         right: own[d.id] ? 'terpasang' : `${d.price}G`,
@@ -245,6 +267,18 @@ export class ShopPanel implements Modal {
         },
       });
     this.menu.setItems(shown);
+  }
+
+  /** Disimpan saat panel dibuka ulang karena ukuran layar berubah. */
+  snapshot(): unknown {
+    return { tab: this.tab, index: this.menu.index };
+  }
+
+  restore(v: unknown): void {
+    const o = v as { tab: Tab; index: number };
+    this.setTab(o.tab);
+    this.menu.index = o.index;
+    this.rebuild();
   }
 
   update(): void {

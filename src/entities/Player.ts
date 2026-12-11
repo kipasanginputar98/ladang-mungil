@@ -14,6 +14,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   facing: Facing = 'down';
   /** Waktu (ms) sampai pemain bisa bergerak lagi setelah memakai alat. */
   lockUntil = 0;
+  /** Pengali kecepatan (kendaraan). */
+  speedMul = 1;
+  riding = false;
   private shadow: Phaser.GameObjects.Image;
 
   /** prefix = awalan frame (skin), default 'player'. */
@@ -62,12 +65,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   move(dir: { x: number; y: number }, time: number): boolean {
     const body = this.body as Phaser.Physics.Arcade.Body;
     if (time < this.lockUntil) dir = { x: 0, y: 0 };
-    body.setVelocity(dir.x * BALANCE.playerSpeed, dir.y * BALANCE.playerSpeed);
+    const sp = BALANCE.playerSpeed * this.speedMul;
+    body.setVelocity(dir.x * sp, dir.y * sp);
     const mag = Math.hypot(dir.x, dir.y);
     const moving = mag > 0.01;
     if (moving) {
       // arah hadap tetap 4 arah, mengikuti sumbu dominan
       this.facing = Math.abs(dir.x) >= Math.abs(dir.y) ? (dir.x > 0 ? 'right' : 'left') : dir.y > 0 ? 'down' : 'up';
+      if (this.speedMul > 1.01 || this.riding) {
+        // di atas kendaraan: kaki tidak melangkah
+        this.anims.stop();
+        this.setFrame(`${this.prefix}_${this.facing}_0`);
+        return moving;
+      }
       this.anims.play(`${this.prefix}_walk_${this.facing}`, true);
       // kecepatan animasi kaki mengikuti kecepatan jalan (joystick analog)
       this.anims.timeScale = Math.max(0.45, Math.min(1, mag));

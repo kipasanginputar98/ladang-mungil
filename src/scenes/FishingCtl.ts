@@ -64,7 +64,7 @@ export class FishingCtl {
       if (r.err) return this.end(String(r.err), false);
       wait = Number(r.wait) || 3000;
     } else {
-      const r = castLine(s, tx, ty, this.h.tile(), this.now(), Math.random);
+      const r = castLine(s, tx, ty, this.h.tile(), this.now(), Math.random, s.vehicles?.riding === 'perahu');
       if (!r.ok) return this.end(r.msg, false);
       this.sess = r.session;
       wait = r.wait;

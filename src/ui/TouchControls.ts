@@ -9,6 +9,7 @@ export interface TouchLayout {
   joy: { x: number; y: number; r: number };
   act: { x: number; y: number; r: number };
   bag: { x: number; y: number; r: number };
+  ride: { x: number; y: number; r: number };
   /** Area layar tempat joystick boleh muncul (joystick mengambang). */
   zone: { x: number; y: number; w: number; h: number };
 }
@@ -20,6 +21,8 @@ export class TouchControls {
   private actBg: Phaser.GameObjects.Arc;
   private actIcon: Phaser.GameObjects.Image;
   private joyPointer = -1;
+  private rideBtn: Phaser.GameObjects.Arc;
+  private rideLabel: Phaser.GameObjects.Text;
   private visible = true;
 
   constructor(
@@ -51,7 +54,14 @@ export class TouchControls {
     const bagLabel = text(scene, bag.x, bag.y, 'TAS', s, { size: 0.8 }).setOrigin(0.5);
     bagBtn.on('pointerdown', () => ctx.input.tap('bag'));
 
-    this.objs = [this.base, this.knob, this.actBg, this.actIcon, actLabel, bagBtn, bagLabel];
+    // tombol naik/turun kendaraan: hanya muncul kalau punya kendaraan
+    const ride = L.ride;
+    this.rideBtn = scene.add.circle(ride.x, ride.y, ride.r, 0x5aa64a, 0.65).setStrokeStyle(2 * s, 0xf2e3c6, 0.8);
+    this.rideBtn.setInteractive(new Phaser.Geom.Circle(ride.r, ride.r, ride.r * 1.15), Phaser.Geom.Circle.Contains);
+    this.rideLabel = text(scene, ride.x, ride.y, 'NAIK', s, { size: 0.6 }).setOrigin(0.5);
+    this.rideBtn.on('pointerdown', () => ctx.input.tap('ride'));
+
+    this.objs = [this.base, this.knob, this.actBg, this.actIcon, actLabel, bagBtn, bagLabel, this.rideBtn, this.rideLabel];
     this.objs.forEach((o) => (o as unknown as Phaser.GameObjects.Components.Depth).setDepth(50));
 
     scene.input.on('pointerdown', this.onDown, this);
@@ -101,6 +111,10 @@ export class TouchControls {
     const sel = ctx.state.inventory[ctx.state.selected];
     if (sel) this.actIcon.setFrame(itemIcon(sel.id)).setVisible(true);
     else this.actIcon.setVisible(false);
+    const v = ctx.state.vehicles;
+    const has = !!v && Object.keys(v.owned).length > 0;
+    this.rideBtn.setVisible(has);
+    this.rideLabel.setVisible(has).setText(v?.riding ? 'TURUN' : 'NAIK');
   }
 
   setVisible(v: boolean): void {
