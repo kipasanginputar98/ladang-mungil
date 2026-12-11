@@ -16,6 +16,7 @@ import { cook } from '../../src/systems/CookingSystem';
 import { castLine, equipTackle, hookFish, reelFish, upgradeRod, type FishSession } from '../../src/systems/FishingSystem';
 import { DialogRunner } from '../../src/systems/DialogSystem';
 import { CHAT, EMOTE_IDS, RepeatGuard } from '../../src/systems/ChatFilter';
+import { claimQuest, deliver, nearBoard } from '../../src/systems/ProgressSystem';
 import { absMinute, buildMachine, collectMachine, craft, startMachine, upgradeTool } from '../../src/systems/CraftSystem';
 import { boatable, buyPost, buyVehicle, cartPut, cartTake, dismount, mount, paint, travel } from '../../src/systems/VehicleSystem';
 import { sanitizeChat, sanitizeCode, sanitizeName, sanitizePlayerId, sanitizeRoomName } from './sanitize';
@@ -102,6 +103,7 @@ export class FarmRoom extends Room {
     house: { perSec: 6, burst: 10 },
     emote: { perSec: 1, burst: 4 },
     veh: { perSec: 3, burst: 6 },
+    quest: { perSec: 2, burst: 4 },
   });
   /** Pemain yang dikeluarkan pemilik: id -> boleh masuk lagi setelah waktu ini. */
   private kicked = new Map<string, number>();
@@ -149,6 +151,7 @@ export class FarmRoom extends Room {
     this.onMessage('chat', (c, m) => this.onChat(c, m));
     this.onMessage('emote', (c, m) => this.onEmote(c, m));
     this.onMessage('veh', (c, m) => this.onVehicle(c, m));
+    this.onMessage('quest', (c, m) => this.onQuest(c, m));
     this.onMessage('block', (c, m) => this.onBlock(c, m));
     this.onMessage('mod', (c, m) => this.onMod(c, m));
     this.onMessage('log', (c, m) => this.onLog(c, m));
@@ -993,6 +996,26 @@ export class FarmRoom extends Room {
     }
     this.sendMe(l);
     reply(r.err, r.to ? { to: r.to } : {});
+  }
+
+  /** Quest harian & papan permintaan: hadiah diambil/ barang diserahkan di papan desa. */
+  private onQuest(c: Client, m: { op?: string; i?: number; rid?: number }) {
+    const reply = (err: string | null) => c.send('res', { rid: m?.rid, err });
+    const l = this.ok(c, 'quest');
+    if (!l) return reply('Terlalu cepat.');
+    if (l.asleep) return reply('Kamu sedang tidur.');
+    const t = this.feetTile(l.p);
+    if (!nearBoard(t.x, t.y)) return reply('Berdiri di dekat papan permintaan di desa.');
+    const i = Math.floor(Number(m?.i));
+    const v = view(this.world, l.p);
+    let err: string | null;
+    if (m?.op === 'claim') err = claimQuest(v, i);
+    else if (m?.op === 'deliver') err = deliver(v, i);
+    else return reply('Perintah tidak dikenal.');
+    writeBack(v, this.world, l.p);
+    if (!err) this.dirty = true;
+    this.sendMe(l);
+    reply(err);
   }
 
   private onEmote(c: Client, m: { e?: string }) {

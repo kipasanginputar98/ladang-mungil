@@ -5,6 +5,7 @@ import type { GameState } from '../core/state';
 import { addItem, canFit, removeAt } from './InventorySystem';
 import { seasonId } from './TimeSystem';
 import { bus, EV } from '../core/events';
+import { track, unitPrice } from './ProgressSystem';
 
 /** Benih yang dijual hari ini (hanya yang cocok dengan musim). */
 export function shopStock(s: GameState): ItemDef[] {
@@ -60,7 +61,8 @@ export function sellAt(s: GameState, index: number, qty = 1): number {
   const taken = removeAt(s, index, qty);
   if (!taken) return 0;
   recordSold(s, taken.id, taken.qty);
-  const earned = def.sellPrice * taken.qty;
+  const earned = unitPrice(s, taken.id) * taken.qty;
+  track(s, 'earn', earned);
   s.gold += earned;
   s.stats.earned += earned;
   bus.emit(EV.STATE_CHANGED);
@@ -87,7 +89,7 @@ export function ship(s: GameState, index: number): string {
 
 export function settleShipping(s: GameState): number {
   let total = 0;
-  for (const sl of s.shipping) total += (ITEMS[sl.id]?.sellPrice ?? 0) * sl.qty;
+  for (const sl of s.shipping) total += unitPrice(s, sl.id) * sl.qty;
   s.shipping = [];
   s.gold += total;
   s.stats.earned += total;

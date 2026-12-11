@@ -797,6 +797,16 @@ function postFrame(): PixelCanvas {
   pc.outline(P.outline);
   return pc;
 }
+function boardFrame(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  pc.rect(2, 9, 2, 6, P.woodDark).rect(12, 9, 2, 6, P.woodDark);
+  pc.rect(1, 2, 14, 9, P.wood).rect(1, 2, 14, 1, P.woodLight).rect(1, 10, 14, 1, P.woodDark);
+  pc.rect(3, 4, 4, 4, '#f2e6c9').rect(8, 3, 5, 3, '#f7f0d8').rect(9, 7, 4, 3, '#e8dcc0');
+  pc.set(5, 4, '#e2483b').set(10, 3, '#3d7fd0').set(11, 7, '#4fae52');
+  pc.rect(4, 6, 2, 1, '#8a7a6a').rect(9, 5, 3, 1, '#8a7a6a');
+  pc.outline(P.outline);
+  return pc;
+}
 function iconWood(): PixelCanvas {
   const pc = new PixelCanvas(16, 16);
   for (const [x, y] of [[2, 8], [6, 4], [8, 9]]) {
@@ -991,6 +1001,7 @@ export function generateTextures(scene: Phaser.Scene): void {
   sheet.add('icon_wood', iconWood());
   sheet.add('icon_axe', iconAxe());
   sheet.add('post', postFrame());
+  sheet.add('board', boardFrame());
   for (const a of CRAFT.artisan) sheet.add(`icon_${a.id}`, iconArtisan(a.id));
   for (const b of CRAFT.bars) {
     const ore = MINING.ores.find((o) => `bar_${o.id}` === b.id);

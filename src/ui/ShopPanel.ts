@@ -17,6 +17,7 @@ import { VEHICLES } from '../data';
 import { ListMenu, type ListItem } from './ListMenu';
 import type { Area, Modal } from './Modal';
 import { button, panel, text, type Button } from './widgets';
+import { unitPrice } from '../systems/ProgressSystem';
 
 type Tab = 'buy' | 'animal' | 'fish' | 'furn' | 'tools' | 'sell';
 /** Tab 'Alat': upgrade beliung (+ pertahanan kebun di mode online). */
@@ -262,7 +263,7 @@ export class ShopPanel implements Modal {
         items.push({
           label: left === Infinity ? `${d.name} x${slot.qty}` : `${d.name} x${slot.qty} (sisa jatah ${left})`,
           enabled: left > 0,
-          right: `${d.sellPrice}G`,
+          right: `${unitPrice(st, d.id)}G`,
           icon: itemIcon(d.id),
           onSelect: () => {
             const g = sellAt(st, i, 1);

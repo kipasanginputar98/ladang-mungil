@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { bus } from './core/events';
 import './style.css';
 import { BootScene } from './scenes/BootScene';
 import { MenuScene } from './scenes/MenuScene';
@@ -48,3 +49,4 @@ window.addEventListener('keydown', (e) => {
 // Untuk debug di console browser.
 (window as unknown as { game: Phaser.Game; ctx: typeof ctx }).game = game;
 (window as unknown as { ctx: typeof ctx }).ctx = ctx;
+(window as unknown as { bus: typeof bus }).bus = bus;

@@ -3,6 +3,8 @@ import { ANIMAL_BY_ID, FEED, HAPPY, ITEMS, PEN_LEVELS } from '../data';
 import type { AnimalState, GameState } from '../core/state';
 import { addItem, canFit, countItem, removeAt } from './InventorySystem';
 import { bus, EV } from '../core/events';
+import { gainXp, perk, track } from './ProgressSystem';
+import { PROGRESS } from '../data';
 
 export function penCapacity(s: GameState): number {
   return PEN_LEVELS[Math.min(s.pen.level, PEN_LEVELS.length - 1)].capacity;
@@ -94,11 +96,14 @@ export function interactAnimal(s: GameState, uid: string): AnimalInteract {
     const p = a.product;
     addItem(s, p.id, p.qty);
     a.product = null;
+    gainXp(s, 'beternak', PROGRESS.xp.product * p.qty);
+    track(s, 'product', p.qty);
     return { type: 'collect', item: p.id, qty: p.qty, msg: `+${p.qty} ${ITEMS[p.id].name}` };
   }
   if (!a.pettedToday) {
     a.pettedToday = true;
-    a.happiness = Math.min(HAPPY.max, a.happiness + HAPPY.petted);
+    a.happiness = Math.min(HAPPY.max, a.happiness + HAPPY.petted + (perk(s, 'beternak', 5) ? 5 : 0));
+    gainXp(s, 'beternak', PROGRESS.xp.pet);
     return { type: 'pet', msg: `${a.name} senang! ${hearts(a)}` };
   }
   return { type: 'info', msg: `${a.name} ${hearts(a)}${s.pen.feed > 0 ? '' : ' · palung kosong'}` };

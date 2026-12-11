@@ -42,6 +42,7 @@ export const EV = {
   QUIT_TO_MENU: 'quit-to-menu',
   OPEN_PAUSE: 'open-pause',
   OPEN_VEHICLE: 'open-vehicle', // panel kendaraan (naik, cat, bak gerobak)
+  OPEN_QUEST: 'open-quest', // (atBoard:boolean) panel quest/skill
   OPEN_TRAVEL: 'open-travel', // ({x,y} tile pemain) panel pos perjalanan cepat
   RIDE: 'ride', // (id kendaraan | null untuk turun)
   TRAVEL_TO: 'travel-to', // (tx, ty, nama pos)

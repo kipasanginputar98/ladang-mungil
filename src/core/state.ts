@@ -142,6 +142,30 @@ export interface GameState {
   buffs?: Record<string, number>;
   /** Level alat yang bisa di-upgrade (cangkul, penyiram, kapak). Tidak ada = 1. */
   toolLv?: Record<string, number>;
+  /** XP tiap skill. */
+  xp?: Record<string, number>;
+  quests?: QuestState;
+}
+
+export interface Quest {
+  type: string;
+  n: number;
+  progress: number;
+  reward: number;
+  claimed: boolean;
+}
+
+export interface Request {
+  item: string;
+  n: number;
+  reward: number;
+  done: boolean;
+}
+
+export interface QuestState {
+  day: string;
+  list: Quest[];
+  requests: Request[];
 }
 
 export interface MachineState {

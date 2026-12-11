@@ -1,0 +1,186 @@
+{
+  "_doc": "Bagian 5b: skill (XP dari kegiatan, perk di level 5 dan 10) dan quest harian + papan permintaan warga.",
+  "levels": [
+    0,
+    40,
+    100,
+    190,
+    310,
+    460,
+    650,
+    880,
+    1150,
+    1500
+  ],
+  "skills": [
+    {
+      "id": "bertani",
+      "name": "Bertani",
+      "perk5": "Cangkul & penyiram -1 energi",
+      "perk10": "Hasil panen +10% harga"
+    },
+    {
+      "id": "memancing",
+      "name": "Memancing",
+      "perk5": "Bilah tangkap lebih lebar",
+      "perk10": "Ikan +10% harga"
+    },
+    {
+      "id": "menambang",
+      "name": "Menambang",
+      "perk5": "Beliung -1 energi",
+      "perk10": "Bijih & permata +10% harga"
+    },
+    {
+      "id": "beternak",
+      "name": "Beternak",
+      "perk5": "Hewan lebih cepat senang",
+      "perk10": "Produk ternak +10% harga"
+    }
+  ],
+  "xp": {
+    "harvest": 3,
+    "fish": 6,
+    "fishRare": 10,
+    "ore": 4,
+    "product": 4,
+    "pet": 1
+  },
+  "quests": {
+    "perDay": 3,
+    "pool": [
+      {
+        "type": "harvest",
+        "label": "Panen {n} hasil kebun",
+        "n": [
+          6,
+          15
+        ],
+        "reward": 15
+      },
+      {
+        "type": "fish",
+        "label": "Tangkap {n} ikan",
+        "n": [
+          3,
+          6
+        ],
+        "reward": 40
+      },
+      {
+        "type": "ore",
+        "label": "Kumpulkan {n} bijih/batu",
+        "n": [
+          8,
+          20
+        ],
+        "reward": 10
+      },
+      {
+        "type": "product",
+        "label": "Ambil {n} produk ternak",
+        "n": [
+          2,
+          5
+        ],
+        "reward": 35
+      },
+      {
+        "type": "earn",
+        "label": "Jual barang senilai {n}G di kios",
+        "n": [
+          300,
+          900
+        ],
+        "reward": 0.2
+      },
+      {
+        "type": "chop",
+        "label": "Tebang {n} tunggul",
+        "n": [
+          2,
+          4
+        ],
+        "reward": 40
+      }
+    ],
+    "requestsPerDay": 2,
+    "requests": [
+      {
+        "item": "crop_lobak",
+        "n": [
+          3,
+          8
+        ]
+      },
+      {
+        "item": "crop_tomat",
+        "n": [
+          4,
+          10
+        ]
+      },
+      {
+        "item": "crop_jagung",
+        "n": [
+          2,
+          5
+        ]
+      },
+      {
+        "item": "telur",
+        "n": [
+          2,
+          6
+        ]
+      },
+      {
+        "item": "susu",
+        "n": [
+          1,
+          4
+        ]
+      },
+      {
+        "item": "art_mayones",
+        "n": [
+          1,
+          3
+        ]
+      },
+      {
+        "item": "art_keju",
+        "n": [
+          1,
+          2
+        ]
+      },
+      {
+        "item": "fish_any",
+        "n": [
+          2,
+          4
+        ]
+      },
+      {
+        "item": "ore_copper",
+        "n": [
+          5,
+          12
+        ]
+      },
+      {
+        "item": "wild_any",
+        "n": [
+          3,
+          6
+        ]
+      }
+    ],
+    "requestBonus": 1.4,
+    "board": {
+      "x": 23,
+      "y": 6
+    }
+  }
+}

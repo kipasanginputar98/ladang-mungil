@@ -5,6 +5,8 @@ import { hasBuff } from './CraftSystem';
 import { newFishing, type FishingState, type GameState } from '../core/state';
 import { addItem, canFit, countItem, selectedSlot } from './InventorySystem';
 import { timeSlot, weatherOf } from './WeatherSystem';
+import { gainXp, perk, track } from './ProgressSystem';
+import { PROGRESS } from '../data';
 
 export type Rand = () => number;
 
@@ -81,7 +83,7 @@ export function weights(s: GameState, zone: ZoneId, bait: BaitDef | null): { f: 
 
 /** Ukuran bilah tangkap minigame (0-1). */
 export function barSize(s: GameState): number {
-  return Math.min(0.6, rodOf(s).bar + (bobberDef(s.fishing?.bobber)?.bar ?? 0));
+  return Math.min(0.6, rodOf(s).bar + (bobberDef(s.fishing?.bobber)?.bar ?? 0) + (perk(s, 'memancing', 5) ? 0.03 : 0));
 }
 
 /** Kesulitan efektif (pelampung berat menenangkan ikan). */
@@ -184,6 +186,10 @@ export function reelFish(s: GameState, sess: FishSession, won: boolean, now: num
   addItem(s, item, 1);
   const res: ReelResult = { ok: true, item, msg: '' };
   const f = FISH_BY_ID[sess.catch];
+  if (f) {
+    gainXp(s, 'memancing', PROGRESS.xp.fish + (f.rarity === 'umum' ? 0 : PROGRESS.xp.fishRare));
+    track(s, 'fish', 1);
+  }
   if (f) {
     const lvBonus = (rodOf(s).level - 1) * 0.04;
     const t = Math.min(1, Math.pow(rand(), 1.6) + lvBonus * rand());

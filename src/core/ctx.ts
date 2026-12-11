@@ -80,7 +80,7 @@ export interface PublicHouse {
   visit: boolean;
 }
 
-export type ModalName = 'dialog' | 'shop' | 'bag' | 'pause' | 'sleep' | 'book' | 'house' | 'vehicle' | 'travel' | null;
+export type ModalName = 'dialog' | 'shop' | 'bag' | 'pause' | 'sleep' | 'book' | 'house' | 'vehicle' | 'travel' | 'quest' | null;
 
 export const ctx = {
   state: newGameState() as GameState,

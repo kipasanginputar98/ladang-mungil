@@ -3,6 +3,7 @@ import { BALANCE, CRAFT, ITEMS, MACHINE_BY_ID, type BuffId, type MachineRecipe, 
 import type { GameState, MachineState } from '../core/state';
 import { addItem, canFit, countItem } from './InventorySystem';
 import { pay } from './HouseSystem';
+import { perk } from './ProgressSystem';
 
 /** Menit absolut sejak awal game (urut walau melewati tengah malam: menit hari bisa > 1440). */
 export function absMinute(s: Pick<GameState, "year" | "season" | "day" | "minute">): number {
@@ -147,6 +148,8 @@ export function toolEnergy(s: GameState, tool: string, base: number): number {
   const up = toolDef(s, tool);
   let e = up?.energy ?? base;
   if (hasBuff(s, 'hemat')) e -= 1;
+  if ((tool === 'hoe' || tool === 'can') && perk(s, 'bertani', 5)) e -= 1;
+  if (tool === 'pickaxe' && perk(s, 'menambang', 5)) e -= 1;
   return Math.max(0, e);
 }
 

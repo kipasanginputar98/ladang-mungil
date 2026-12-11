@@ -4,7 +4,7 @@ import { CHAR_TO_TILE, DEPTH, T, TILE } from '../config';
 import { ctx } from '../core/ctx';
 import { bus, EV } from '../core/events';
 import { plotKey } from '../core/state';
-import { FURN_BY_ID, ITEMS, MAP, NPC, REGIONS, REGION_BY_ID } from '../data';
+import { FURN_BY_ID, ITEMS, MAP, NPC, REGIONS, REGION_BY_ID, PROGRESS } from '../data';
 import { FishingCtl } from './FishingCtl';
 import { equipTackle, zoneAt } from '../systems/FishingSystem';
 import { pickFurniture, placeFurniture, yardAt } from '../systems/HouseSystem';
@@ -26,6 +26,7 @@ import type { Facing } from '../core/state';
 import type { DaySummary } from '../systems/DaySystem';
 import { getPlot, isField } from '../systems/FarmSystem';
 import { houseOutcome, inRect, resolveAction, isBlocked, type ActionHints, type Outcome } from '../systems/ActionSystem';
+import { isBoard } from '../systems/ProgressSystem';
 import { select, HOTBAR } from '../systems/InventorySystem';
 import { endDay } from '../systems/DaySystem';
 import { refreshMine } from '../systems/MiningSystem';
@@ -210,6 +211,10 @@ export class FarmScene extends Phaser.Scene {
     this.syncVehicle();
     this.events.on('postupdate', () => this.veh.update(this.player.x, this.player.y, this.player.facing, this.player.y));
     // tiang pos perjalanan cepat
+    {
+      const b = PROGRESS.quests.board;
+      this.postImgs.push(this.add.image(b.x * TILE + 8, b.y * TILE + 16, 'atlas', 'board').setOrigin(0.5, 1).setDepth(DEPTH.WORLD + b.y * TILE + 15));
+    }
     for (const p of MAP.objects.posts) this.postImgs.push(this.add.image(p.x * TILE + 8, p.y * TILE + 16, 'atlas', 'post').setOrigin(0.5, 1).setDepth(DEPTH.WORLD + p.y * TILE + 15));
     this.physics.add.collider(this.player, this.npc);
     this.physics.add.collider(this.npc, solids);
@@ -605,6 +610,7 @@ export class FarmScene extends Phaser.Scene {
     }
     if (kind === 'bait' || kind === 'bobber') return void this.equipTackle();
     if (isPost(tx, ty)) return void bus.emit(EV.OPEN_TRAVEL, this.player.tile);
+    if (isBoard(tx, ty)) return void bus.emit(EV.OPEN_QUEST, true);
     if (riding(ctx.state)) return this.fail('Turun dulu dari kendaraan (tombol V / TURUN).');
     const home = regionAtHouse(tx, ty);
     if (home) return void this.enterHouse(home.id);

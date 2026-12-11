@@ -1,6 +1,7 @@
 // Satu titik untuk "tekan aksi di petak (tx,ty)": dipakai mode offline (lokal) dan server online.
 // Hanya mengubah GameState dan mengembalikan hasil; efek visual/suara diurus FarmScene.
 import { ITEMS, MAP, REGIONS } from '../data';
+import { isBoard } from './ProgressSystem';
 import { canCapacity, toolEnergy } from './CraftSystem';
 import type { GameState } from '../core/state';
 import { getPlot, harvest, isField, isRipe, plant, till, water } from './FarmSystem';
@@ -66,6 +67,7 @@ export function isBlocked(tx: number, ty: number): boolean {
   const ch = MAP.ground[ty]?.[tx];
   if (!ch || ch === 'T' || ch === '~' || ch === 'W' || ch === '-' || ch === '|' || ch === 'R') return true;
   if (inRect(MAP.objects.shop, tx, ty)) return true;
+  if (isBoard(tx, ty)) return true;
   if (regionAtHouse(tx, ty) || regionAtBin(tx, ty)) return true;
   if (REGIONS.some((r) => r.pen.barn && inRect(r.pen.barn, tx, ty))) return true;
   return isTrough(tx, ty);

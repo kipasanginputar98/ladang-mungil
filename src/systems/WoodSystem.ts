@@ -4,6 +4,7 @@ import { axePower, toolEnergy } from './CraftSystem';
 import type { GameState } from '../core/state';
 import { addItem, canFit } from './InventorySystem';
 import { dayKeyOf, type Rand } from './MiningSystem';
+import { track } from './ProgressSystem';
 
 export function stumpAt(x: number, y: number): number {
   return MAP.objects.stumps.findIndex((p) => p.x === x && p.y === y);
@@ -35,6 +36,7 @@ export function chop(s: GameState, x: number, y: number, rand: Rand): ChopResult
     s.energy -= cost;
     addItem(s, 'wood', qty);
     delete s.woods!.nodes[i];
+    track(s, 'chop', 1);
     return { ok: true, hp: 0, broke: true, drop: qty, msg: `+${qty} Kayu` };
   }
   s.energy -= cost;

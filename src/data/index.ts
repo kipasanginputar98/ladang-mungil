@@ -15,6 +15,7 @@ import furnitureJson from './furniture.json';
 import recipesJson from './recipes.json';
 import vehiclesJson from './vehicles.json';
 import craftingJson from './crafting.json';
+import progressJson from './progress.json';
 
 export type SeasonId = 'semi' | 'panas' | 'gugur' | 'dingin';
 
@@ -220,6 +221,21 @@ export const CRAFT = craftingJson as unknown as {
   workbench: { id: string; name: string; out: string; qty: number; need: Record<string, number> }[];
   buffs: Record<BuffId, { name: string; desc: string }>;
   toolUpgrades: Record<string, ToolUpgrade[]>;
+};
+export type SkillId = 'bertani' | 'memancing' | 'menambang' | 'beternak';
+export type QuestType = 'harvest' | 'fish' | 'ore' | 'product' | 'earn' | 'chop';
+export const PROGRESS = progressJson as unknown as {
+  levels: number[];
+  skills: { id: SkillId; name: string; perk5: string; perk10: string }[];
+  xp: Record<string, number>;
+  quests: {
+    perDay: number;
+    pool: { type: QuestType; label: string; n: [number, number]; reward: number }[];
+    requestsPerDay: number;
+    requests: { item: string; n: [number, number] }[];
+    requestBonus: number;
+    board: { x: number; y: number };
+  };
 };
 export const MACHINE_BY_ID: Record<string, MachineDef> = Object.fromEntries(CRAFT.machines.map((m) => [m.id, m]));
 export const RECIPES = recipesJson as unknown as { cooking: RecipeDef[] };

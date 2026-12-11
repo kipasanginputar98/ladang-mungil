@@ -3,6 +3,8 @@ import { CROP_BY_ID, ITEMS, MAP } from '../data';
 import { plotKey, type GameState, type Plot } from '../core/state';
 import { addItem, canFit } from './InventorySystem';
 import { seasonId } from './TimeSystem';
+import { gainXp, track } from './ProgressSystem';
+import { PROGRESS } from '../data';
 
 export type FarmResult = { ok: true; msg?: string } | { ok: false; msg: string };
 
@@ -62,6 +64,8 @@ export function harvest(s: GameState, x: number, y: number): FarmResult & { item
   if (!canFit(s, item, qty)) return { ok: false, msg: 'Tas penuh!' };
   addItem(s, item, qty);
   s.stats.harvested += qty;
+  gainXp(s, 'bertani', PROGRESS.xp.harvest * qty);
+  track(s, 'harvest', qty);
   const def = CROP_BY_ID[c.id];
   if (def.regrowDays > 0) {
     c.stage = 3;

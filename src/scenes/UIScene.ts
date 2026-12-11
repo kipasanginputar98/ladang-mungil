@@ -2,7 +2,8 @@
 import Phaser from 'phaser';
 import { ctx, type ModalName } from '../core/ctx';
 import { bus, EV } from '../core/events';
-import { NPC } from '../data';
+import { NPC, PROGRESS } from '../data';
+import { dayKeyOf, questLabel, skillLv } from '../systems/ProgressSystem';
 import { DialogRunner } from '../systems/DialogSystem';
 import { daylight } from '../systems/TimeSystem';
 import { WEATHER_NAME, weatherOf } from '../systems/WeatherSystem';
@@ -26,6 +27,7 @@ import { FishBook } from '../ui/FishBook';
 import { HousePanel, type VisitData } from '../ui/HousePanel';
 import { VehiclePanel } from '../ui/VehiclePanel';
 import { TravelPanel } from '../ui/TravelPanel';
+import { QuestPanel } from '../ui/QuestPanel';
 import type { Minigame } from '../systems/FishMinigame';
 
 export class UIScene extends Phaser.Scene {
@@ -54,6 +56,38 @@ export class UIScene extends Phaser.Scene {
     super('UI');
   }
 
+  private progState: object | null = null;
+  private progCache = '';
+
+  /** Beri tahu saat skill naik level atau quest harian selesai. */
+  private watchProgress(): void {
+    const st = ctx.state;
+    const lv = PROGRESS.skills.map((k) => skillLv(st, k.id));
+    const qs = st.quests?.day === dayKeyOf(st) ? st.quests.list.map((q) => (q.progress >= q.n ? 1 : 0)) : [];
+    const key = `${dayKeyOf(st)}|${lv.join(',')}|${qs.join('')}`;
+    if (this.progState !== st || !this.progCache) {
+      this.progState = st;
+      this.progCache = key;
+      return;
+    }
+    if (key === this.progCache) return;
+    const [oldDay, oldLv, oldQ] = this.progCache.split('|');
+    this.progCache = key;
+    const before = oldLv.split(',').map(Number);
+    PROGRESS.skills.forEach((k, i) => {
+      if (lv[i] > before[i]) {
+        ctx.audio.play('coin');
+        const perkTxt = lv[i] >= 10 && before[i] < 10 ? ' Perk baru: ' + k.perk10 : lv[i] >= 5 && before[i] < 5 ? ' Perk baru: ' + k.perk5 : '';
+        this.toast(`${k.name} naik ke level ${lv[i]}!${perkTxt}`);
+      }
+    });
+    if (oldDay === dayKeyOf(st)) {
+      qs.forEach((d, i) => {
+        if (d && oldQ[i] !== '1') this.toast(`Quest selesai: ${questLabel(st.quests!.list[i].type, st.quests!.list[i].n)}. Ambil hadiah di papan desa.`);
+      });
+    }
+  }
+
   create(): void {
     this.input.addPointer(2);
     this.cleanup = [];
@@ -69,10 +103,12 @@ export class UIScene extends Phaser.Scene {
     on(EV.STATE_CHANGED, () => {
       this.hud?.refresh();
       this.touch?.refresh();
+      this.watchProgress();
     });
     on(EV.INVENTORY_CHANGED, () => {
       this.hotbar?.refresh();
       this.touch?.refresh();
+      this.watchProgress();
     });
     on(EV.TOAST, (msg: string) => this.toast(msg));
     on(EV.OPEN_DIALOG, () => this.openNpcDialog());
@@ -89,6 +125,11 @@ export class UIScene extends Phaser.Scene {
       this.closeModalSilently();
       this.open('vehicle', new VehiclePanel(this, this.area, () => this.close()));
       this.reopen = () => bus.emit(EV.OPEN_VEHICLE);
+    });
+    on(EV.OPEN_QUEST, (atBoard: boolean) => {
+      this.closeModalSilently();
+      this.open('quest', new QuestPanel(this, this.area, () => this.close(), atBoard));
+      this.reopen = () => bus.emit(EV.OPEN_QUEST, atBoard);
     });
     on(EV.OPEN_TRAVEL, (from: { x: number; y: number }) => {
       this.closeModalSilently();

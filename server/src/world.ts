@@ -2,7 +2,7 @@
 // dan jembatan ke logika game client (GameState "pandangan pemain").
 import { sha256Hex } from '../../src/systems/sha256';
 import { BALANCE, REGIONS, SEASONS } from '../../src/data';
-import { newFishing, newGameState, newHouse, type FishingState, type HouseState, type VehicleState, type MachineState, type Placed, type WoodState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing } from '../../src/core/state';
+import { newFishing, newGameState, newHouse, type FishingState, type HouseState, type VehicleState, type MachineState, type Placed, type WoodState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing, type QuestState } from '../../src/core/state';
 import { refreshMine } from '../../src/systems/MiningSystem';
 import { refreshWood } from '../../src/systems/WoodSystem';
 import { giveTool } from '../../src/systems/SaveSystem';
@@ -72,6 +72,8 @@ export interface PlayerData {
   machines?: MachineState[];
   buffs?: Record<string, number>;
   toolLv?: Record<string, number>;
+  xp?: Record<string, number>;
+  quests?: QuestState;
   /** Id publik pemain yang diblokir (chat, bisikan, emote tidak sampai). */
   blocked?: string[];
 }
@@ -326,6 +328,8 @@ export function view(w: WorldData, p: PlayerData): GameState {
     machines: p.machines ?? [],
     buffs: p.buffs ?? {},
     toolLv: p.toolLv ?? {},
+    xp: p.xp ?? {},
+    quests: p.quests,
   };
 }
 
@@ -354,6 +358,8 @@ export function writeBack(v: GameState, w: WorldData, p: PlayerData): void {
   p.machines = v.machines;
   p.buffs = v.buffs;
   p.toolLv = v.toolLv;
+  p.xp = v.xp;
+  p.quests = v.quests;
   if (v.forage) w.forage = v.forage;
   w.plots = v.plots;
 }
@@ -387,6 +393,8 @@ export function privateData(p: PlayerData) {
     machines: p.machines ?? [],
     buffs: p.buffs ?? {},
     toolLv: p.toolLv ?? {},
+    xp: p.xp ?? {},
+    quests: p.quests ?? null,
     pid: pubId(p.id),
   };
 }

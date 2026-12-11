@@ -4,6 +4,8 @@ import { ITEMS, MAP, MINING, ORE_BY_ID, type PickaxeDef } from '../data';
 import { toolEnergy } from './CraftSystem';
 import type { GameState } from '../core/state';
 import { addItem, canFit, countItem } from './InventorySystem';
+import { gainXp, track } from './ProgressSystem';
+import { PROGRESS } from '../data';
 
 export type Rand = () => number;
 
@@ -67,6 +69,8 @@ export function mineHit(s: GameState, x: number, y: number, rand: Rand): MineRes
     s.energy -= toolEnergy(s, 'pickaxe', MINING.energyPerHit);
     addItem(s, item, qty);
     delete s.mine!.nodes[i];
+    gainXp(s, 'menambang', PROGRESS.xp.ore);
+    track(s, 'ore', qty);
     return { ok: true, hp: 0, broke: true, drop: { item, qty }, msg: `+${qty} ${ITEMS[item].name}` };
   }
   if (s.energy < toolEnergy(s, 'pickaxe', MINING.energyPerHit)) return { ok: false, msg: 'Terlalu lelah... pulang dan tidur dulu.' };
