@@ -99,6 +99,7 @@ export class PauseMenu implements Modal {
     const items: ListItem[] = [{ label: 'Lanjut main', onSelect: () => this.onClose() }];
     const book = ctx.state.fishing?.book ?? {};
     items.push({ label: 'Skill & quest harian', onSelect: () => bus.emit(EV.OPEN_QUEST, false) });
+    if (ctx.state.pet) items.push({ label: 'Peliharaan', right: ctx.state.pet.name, onSelect: () => bus.emit(EV.OPEN_PET) });
     if (Object.keys(ctx.state.vehicles?.owned ?? {}).length) items.push({ label: 'Kendaraan', right: 'V', onSelect: () => bus.emit(EV.OPEN_VEHICLE) });
     items.push({ label: 'Buku ikan', right: `${FISH.filter((f) => book[f.id]?.n).length}/${FISH.length}`, onSelect: () => bus.emit(EV.OPEN_FISHBOOK) });
     if (net) {

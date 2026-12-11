@@ -17,6 +17,7 @@ import { castLine, equipTackle, hookFish, reelFish, upgradeRod, type FishSession
 import { DialogRunner } from '../../src/systems/DialogSystem';
 import { CHAT, EMOTE_IDS, RepeatGuard } from '../../src/systems/ChatFilter';
 import { checkOffer, cleanOffer, emptyOffer, executeTrade, offerText, TRADE, type Offer } from '../../src/systems/TradeSystem';
+import { buyPet, colorPet, petCode, petPet, renamePet } from '../../src/systems/PetSystem';
 import { claimQuest, deliver, nearBoard, levelOf } from '../../src/systems/ProgressSystem';
 import { absMinute, buildMachine, collectMachine, craft, startMachine, upgradeTool } from '../../src/systems/CraftSystem';
 import { boatable, buyPost, buyVehicle, cartPut, cartTake, dismount, mount, paint, travel } from '../../src/systems/VehicleSystem';
@@ -116,6 +117,7 @@ export class FarmRoom extends Room {
     veh: { perSec: 3, burst: 6 },
     quest: { perSec: 2, burst: 4 },
     trade: { perSec: 3, burst: 6 },
+    pet: { perSec: 2, burst: 4 },
   });
   /** Pemain yang dikeluarkan pemilik: id -> boleh masuk lagi setelah waktu ini. */
   private kicked = new Map<string, number>();
@@ -166,6 +168,7 @@ export class FarmRoom extends Room {
     this.onMessage('quest', (c, m) => this.onQuest(c, m));
     this.onMessage('lb', (c, m) => this.onLeaderboard(c, m));
     this.onMessage('trade', (c, m) => this.onTrade(c, m));
+    this.onMessage('pet', (c, m) => this.onPet(c, m));
     this.onMessage('block', (c, m) => this.onBlock(c, m));
     this.onMessage('mod', (c, m) => this.onMod(c, m));
     this.onMessage('log', (c, m) => this.onLog(c, m));
@@ -404,7 +407,7 @@ export class FarmRoom extends Room {
     this.snapAcc += dt;
     if (this.snapAcc >= SNAP_MS) {
       this.snapAcc = 0;
-      const list = [...this.live.entries()].map(([sid, l]) => [sid, Math.round(l.p.x * 10) / 10, Math.round(l.p.y * 10) / 10, l.p.facing, l.asleep ? 1 : 0, vehCode(l.p)]);
+      const list = [...this.live.entries()].map(([sid, l]) => [sid, Math.round(l.p.x * 10) / 10, Math.round(l.p.y * 10) / 10, l.p.facing, l.asleep ? 1 : 0, vehCode(l.p), petCode(l.p)]);
       this.broadcast('snap', { t: now, p: list });
     }
   }
@@ -428,6 +431,7 @@ export class FarmRoom extends Room {
           seasonChanged: r.seasonChanged,
           produced: r.produced[l.p.id] ?? 0,
           hungry: r.hungry[l.p.id] ?? 0,
+          petGift: r.petGift[l.p.id] ?? null,
           grown: r.grown,
         },
       });
@@ -1212,6 +1216,40 @@ export class FarmRoom extends Room {
     }
     this.sendTrade(t);
     reply(null);
+  }
+
+  /** Hewan peliharaan: beli (di kios), elus, ganti nama/warna. */
+  private onPet(c: Client, m: { op?: string; kind?: string; name?: string; color?: number; rid?: number }) {
+    const reply = (err: string | null) => c.send('res', { rid: m?.rid, err });
+    const l = this.ok(c, 'pet');
+    if (!l) return reply('Terlalu cepat.');
+    const v = view(this.world, l.p);
+    let err: string | null;
+    switch (m?.op) {
+      case 'buy': {
+        const counter = MAP.objects.shop.counter;
+        if (!this.near(l.p, counter.x, counter.y, 3)) return reply('Beli peliharaan di kios.');
+        err = buyPet(v, String(m.kind ?? ''), m.name, Math.floor(Number(m.color ?? 0)));
+        break;
+      }
+      case 'pat':
+        err = petPet(v);
+        break;
+      case 'rename':
+        err = renamePet(v, typeof m.name === 'string' ? m.name.slice(0, 40) : '');
+        break;
+      case 'color':
+        err = colorPet(v, Math.floor(Number(m.color)));
+        break;
+      default:
+        return reply('Perintah tidak dikenal.');
+    }
+    if (!err) {
+      writeBack(v, this.world, l.p);
+      this.dirty = true;
+    }
+    this.sendMe(l);
+    reply(err);
   }
 
   private onBlock(c: Client, m: { pid?: string; on?: boolean; rid?: number }) {

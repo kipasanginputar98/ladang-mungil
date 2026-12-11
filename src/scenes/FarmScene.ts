@@ -35,6 +35,8 @@ import { refreshForage } from '../systems/ForageSystem';
 import { saveGame } from '../systems/SaveSystem';
 import { SLOT_ACTIONS } from '../systems/InputSystem';
 import { worldZoom } from '../ui/layout';
+import { PetSprite } from '../entities/PetSprite';
+import { petCode } from '../systems/PetSystem';
 
 
 export class FarmScene extends Phaser.Scene {
@@ -59,6 +61,7 @@ export class FarmScene extends Phaser.Scene {
   private remotes = new Map<string, RemotePlayer>();
   private bubbles!: Bubbles;
   private veh!: VehicleSprite;
+  private pet!: PetSprite;
   private postImgs: Phaser.GameObjects.Image[] = [];
   private sendAcc = 0;
   private lastSent = { x: 0, y: 0, f: '' };
@@ -208,8 +211,12 @@ export class FarmScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.layer, undefined, () => !riding(ctx.state)?.water);
     this.physics.add.collider(this.player, solids, undefined, () => !riding(ctx.state)?.water);
     this.veh = new VehicleSprite(this);
+    this.pet = new PetSprite(this);
     this.syncVehicle();
-    this.events.on('postupdate', () => this.veh.update(this.player.x, this.player.y, this.player.facing, this.player.y));
+    this.events.on('postupdate', (_t: number, dt: number) => {
+      this.veh.update(this.player.x, this.player.y, this.player.facing, this.player.y);
+      this.pet.update(this.player.x, this.player.y, this.player.facing, dt, riding(ctx.state)?.id !== 'perahu');
+    });
     // tiang pos perjalanan cepat
     {
       const b = PROGRESS.quests.board;
@@ -290,12 +297,13 @@ export class FarmScene extends Phaser.Scene {
         this.remotes.get(sid)?.destroy();
         this.remotes.delete(sid);
       });
-      on(EV.NET_SNAP, (list: [string, number, number, string, number, string?][]) => {
-        for (const [sid, x, y, f, asleep, v] of list) {
+      on(EV.NET_SNAP, (list: [string, number, number, string, number, string?, string?][]) => {
+        for (const [sid, x, y, f, asleep, v, pet] of list) {
           if (sid === ctx.net?.sid) continue;
           const r = this.remotes.get(sid);
           r?.push(x, y, f, !!asleep);
           r?.setVehicle(v);
+          r?.setPet(pet);
         }
       });
       on(EV.NET_FX, (sid: string, tx: number, ty: number, o: Outcome) => {
@@ -611,6 +619,7 @@ export class FarmScene extends Phaser.Scene {
     if (kind === 'bait' || kind === 'bobber') return void this.equipTackle();
     if (isPost(tx, ty)) return void bus.emit(EV.OPEN_TRAVEL, this.player.tile);
     if (isBoard(tx, ty)) return void bus.emit(EV.OPEN_QUEST, true);
+    if (this.pet?.active && Math.abs(this.pet.x - (tx * TILE + 8)) < 12 && Math.abs(this.pet.y - (ty * TILE + 14)) < 12) return void bus.emit(EV.OPEN_PET);
     if (riding(ctx.state)) return this.fail('Turun dulu dari kendaraan (tombol V / TURUN).');
     const home = regionAtHouse(tx, ty);
     if (home) return void this.enterHouse(home.id);
@@ -881,6 +890,7 @@ export class FarmScene extends Phaser.Scene {
   // ---------- kendaraan ----------
   /** Samakan gambar & kecepatan kendaraan dengan state (setelah naik/turun/cat, atau data server). */
   syncVehicle(): void {
+    this.pet?.set(petCode(ctx.state));
     const s = ctx.state;
     const v = riding(s);
     this.veh.set(v ? `${v.id}:${vehicles(s).owned[v.id]?.color ?? 0}` : null);

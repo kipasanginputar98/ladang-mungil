@@ -1,0 +1,21 @@
+{
+  "_doc": "Bagian 5d: hewan peliharaan. Satu per pemain, mengikuti pemilik. Elus sekali sehari (+kasih sayang). Kasih sayang tinggi = kadang membawa hadiah di pagi hari.",
+  "kinds": [
+    { "id": "kucing", "name": "Kucing", "price": 1500, "gifts": ["fish_mujair", "fish_nila", "junk_kaleng", "wild_beri"] },
+    { "id": "anjing", "name": "Anjing", "price": 1500, "gifts": ["ore_copper", "ore_stone", "wild_herbal", "wood"] },
+    { "id": "kelinci", "name": "Kelinci", "price": 1000, "gifts": ["wild_bunga", "wild_beri", "wild_herbal", "seed_lobak"] }
+  ],
+  "colors": [
+    { "name": "Asli", "hex": "#ffffff" },
+    { "name": "Jingga", "hex": "#f0a050" },
+    { "name": "Abu", "hex": "#9a9aa6" },
+    { "name": "Cokelat", "hex": "#a87850" },
+    { "name": "Hitam", "hex": "#55505e" }
+  ],
+  "loveMax": 100,
+  "lovePet": 10,
+  "loveDecay": 4,
+  "giftLove": 60,
+  "giftChance": 0.35,
+  "nameMax": 12
+}

@@ -2,13 +2,14 @@
 // dan jembatan ke logika game client (GameState "pandangan pemain").
 import { sha256Hex } from '../../src/systems/sha256';
 import { BALANCE, REGIONS, SEASONS } from '../../src/data';
-import { newFishing, newGameState, newHouse, type FishingState, type HouseState, type VehicleState, type MachineState, type Placed, type WoodState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing, type QuestState } from '../../src/core/state';
+import { newFishing, newGameState, newHouse, type FishingState, type HouseState, type VehicleState, type MachineState, type Placed, type WoodState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing, type QuestState, type PetState } from '../../src/core/state';
 import { refreshMine } from '../../src/systems/MiningSystem';
 import { refreshWood } from '../../src/systems/WoodSystem';
 import { giveTool } from '../../src/systems/SaveSystem';
 import { rainWater } from '../../src/systems/WeatherSystem';
 import { refreshForage } from '../../src/systems/ForageSystem';
 import { advanceDay } from '../../src/systems/TimeSystem';
+import { petOvernight } from '../../src/systems/PetSystem';
 import { overnight } from '../../src/systems/FarmSystem';
 import { animalsOvernight } from '../../src/systems/AnimalSystem';
 import { settleShipping } from '../../src/systems/EconomySystem';
@@ -74,6 +75,7 @@ export interface PlayerData {
   toolLv?: Record<string, number>;
   xp?: Record<string, number>;
   quests?: QuestState;
+  pet?: PetState;
   ach?: { done: string[]; c: Record<string, number> };
   /** Id publik pemain yang diblokir (chat, bisikan, emote tidak sampai). */
   blocked?: string[];
@@ -334,6 +336,7 @@ export function view(w: WorldData, p: PlayerData): GameState {
     xp: p.xp ?? {},
     quests: p.quests,
     ach: p.ach,
+    pet: p.pet,
   };
 }
 
@@ -365,6 +368,7 @@ export function writeBack(v: GameState, w: WorldData, p: PlayerData): void {
   p.xp = v.xp;
   p.quests = v.quests;
   p.ach = v.ach;
+  p.pet = v.pet;
   if (v.forage) w.forage = v.forage;
   w.plots = v.plots;
 }
@@ -401,6 +405,7 @@ export function privateData(p: PlayerData) {
     xp: p.xp ?? {},
     quests: p.quests ?? null,
     ach: p.ach ?? null,
+    pet: p.pet ?? null,
     pid: pubId(p.id),
   };
 }
@@ -464,6 +469,7 @@ export interface DayResult {
   earned: Record<string, number>;
   produced: Record<string, number>;
   hungry: Record<string, number>;
+  petGift: Record<string, string | null>;
   title: string;
 }
 
@@ -476,10 +482,13 @@ export function endWorldDay(w: WorldData, fainted: Set<string>, lenient = false)
   const earned: Record<string, number> = {};
   const produced: Record<string, number> = {};
   const hungry: Record<string, number> = {};
+  const petGift: Record<string, string | null> = {};
   const list = Object.values(w.players);
   for (const p of list) {
     const v = view(w, p);
     earned[p.id] = settleShipping(v);
+    // hari susulan (room kosong): peliharaan tidak dielus, tidak ada hadiah
+    petGift[p.id] = lenient ? null : petOvernight(v, Math.random);
     writeBack(v, w, p);
   }
   // waktu & musim (pakai pandangan siapa saja; ladangnya sama)
@@ -534,6 +543,7 @@ export function endWorldDay(w: WorldData, fainted: Set<string>, lenient = false)
     hungry,
     grown,
     earned,
+    petGift,
     title: `${SEASONS[w.season].name}, Hari ${w.day}${w.year > 1 ? ` (Tahun ${w.year})` : ''}`,
   };
 }

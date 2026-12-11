@@ -32,6 +32,7 @@ import { QuestPanel } from '../ui/QuestPanel';
 import type { Minigame } from '../systems/FishMinigame';
 import { LeaderboardPanel } from '../ui/LeaderboardPanel';
 import { TradePanel } from '../ui/TradePanel';
+import { PetPanel } from '../ui/PetPanel';
 
 export class UIScene extends Phaser.Scene {
   private s = 2;
@@ -145,6 +146,11 @@ export class UIScene extends Phaser.Scene {
       this.closeModalSilently();
       this.open('quest', new LeaderboardPanel(this, this.area, () => this.close()));
       this.reopen = () => bus.emit(EV.OPEN_LEADERBOARD);
+    });
+    on(EV.OPEN_PET, () => {
+      this.closeModalSilently();
+      this.open('pet', new PetPanel(this, this.area, () => this.close()));
+      this.reopen = () => bus.emit(EV.OPEN_PET);
     });
     on(EV.OPEN_TRADE, () => {
       this.closeModalSilently();
@@ -511,6 +517,7 @@ export class UIScene extends Phaser.Scene {
     if (wx !== 'cerah') parts.push(`${WEATHER_NAME[wx]}: ladang tersiram otomatis`);
     if (sum.produced > 0) parts.push(`${sum.produced} produk ternak siap diambil`);
     if (sum.hungry > 0) parts.push(`${sum.hungry} hewan kelaparan!`);
+    if (sum.petGift) parts.push(sum.petGift);
     if (sum.earned > 0) {
       parts.push(`Penjualan: +${sum.earned}G`);
       ctx.audio.play('coin');

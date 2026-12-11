@@ -17,6 +17,7 @@ import vehiclesJson from './vehicles.json';
 import craftingJson from './crafting.json';
 import progressJson from './progress.json';
 import eventsJson from './events.json';
+import petsJson from './pets.json';
 
 export type SeasonId = 'semi' | 'panas' | 'gugur' | 'dingin';
 
@@ -260,6 +261,23 @@ export const EVENTS = eventsJson as unknown as {
   events: WorldEventDef[];
   achievements: AchievementDef[];
 };
+export interface PetKindDef {
+  id: string;
+  name: string;
+  price: number;
+  gifts: string[];
+}
+export const PETS = petsJson as unknown as {
+  kinds: PetKindDef[];
+  colors: { name: string; hex: string }[];
+  loveMax: number;
+  lovePet: number;
+  loveDecay: number;
+  giftLove: number;
+  giftChance: number;
+  nameMax: number;
+};
+export const PET_BY_ID: Record<string, PetKindDef> = Object.fromEntries(PETS.kinds.map((k) => [k.id, k]));
 export const MACHINE_BY_ID: Record<string, MachineDef> = Object.fromEntries(CRAFT.machines.map((m) => [m.id, m]));
 export const RECIPES = recipesJson as unknown as { cooking: RecipeDef[] };
 

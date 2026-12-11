@@ -13,11 +13,13 @@ import { nextPickaxe, pickaxeDef, upgradePickaxe } from '../systems/MiningSystem
 import { countItem } from '../systems/InventorySystem';
 import { buyVehicle } from '../systems/VehicleSystem';
 import { nextTool, toolDef, upgradeTool } from '../systems/CraftSystem';
-import { VEHICLES } from '../data';
+import { PETS, VEHICLES } from '../data';
 import { ListMenu, type ListItem } from './ListMenu';
 import type { Area, Modal } from './Modal';
 import { button, panel, text, type Button } from './widgets';
 import { unitPrice } from '../systems/ProgressSystem';
+import { buyPet } from '../systems/PetSystem';
+import { domForm } from './DomForm';
 
 type Tab = 'buy' | 'animal' | 'fish' | 'furn' | 'tools' | 'sell';
 /** Tab 'Alat': upgrade beliung (+ pertahanan kebun di mode online). */
@@ -102,6 +104,28 @@ export class ShopPanel implements Modal {
           if (!err) bus.emit(EV.TOAST, `${a.name} sudah ada di kandang. Jangan lupa isi palung!`);
         },
       }));
+      for (const k of PETS.kinds)
+        items.push({
+          label: `${k.name} (peliharaan)`,
+          right: st.pet ? 'punya 1' : `${k.price}G`,
+          icon: `pet_${k.id}_0`,
+          enabled: !st.pet && st.gold >= k.price,
+          onSelect: async () => {
+            const f = await domForm(`Beri nama ${k.name.toLowerCase()}mu`, [
+              { key: 'n', label: 'Nama', type: 'text', value: k.name, maxLength: PETS.nameMax },
+              { key: 'c', label: 'Warna', type: 'select', options: PETS.colors.map((c, i) => [String(i), c.name] as [string, string]) },
+            ], `Beli ${k.price}G`, (v) => (String(v.n).trim() ? null : 'Isi nama.'));
+            if (!f) return;
+            let err: string | null;
+            if (ctx.net) err = ((await ctx.net.request('pet', { op: 'buy', kind: k.id, name: f.n, color: Number(f.c) })).err as string | null) ?? null;
+            else err = buyPet(st, k.id, f.n, Number(f.c));
+            fail(err);
+            if (!err) {
+              bus.emit(EV.STATE_CHANGED);
+              bus.emit(EV.TOAST, `${st.pet?.name ?? k.name} sekarang ikut denganmu! Elus tiap hari (Menu > Peliharaan).`);
+            }
+          },
+        });
       items.push(
         { label: 'Pakan x1', right: `${FEED.price}G`, icon: 'icon_pakan', enabled: st.gold >= FEED.price, onSelect: () => fail(net(buy(st, FEED.id, 1), { op: 'buy', id: FEED.id, qty: 1 })) },
         { label: 'Pakan x10', right: `${FEED.price * 10}G`, icon: 'icon_pakan', enabled: st.gold >= FEED.price * 10, onSelect: () => fail(net(buy(st, FEED.id, 10), { op: 'buy', id: FEED.id, qty: 10 })) },

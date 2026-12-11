@@ -147,6 +147,16 @@ export interface GameState {
   quests?: QuestState;
   /** Pencapaian: id yang sudah didapat + penghitung kegiatan. */
   ach?: { done: string[]; c: Record<string, number> };
+  pet?: PetState;
+}
+
+export interface PetState {
+  kind: string;
+  name: string;
+  color: number;
+  love: number;
+  /** Hari terakhir dielus (kunci tanggal). */
+  pettedDay?: string;
 }
 
 export interface Quest {

@@ -7,6 +7,7 @@ import { settleShipping } from './EconomySystem';
 import { animalsOvernight } from './AnimalSystem';
 import { doorTile, myRegionId } from './RegionSystem';
 import { rainWater } from './WeatherSystem';
+import { petOvernight } from './PetSystem';
 
 export interface DaySummary {
   earned: number;
@@ -17,10 +18,13 @@ export interface DaySummary {
   produced: number;
   hungry: number;
   rained?: boolean;
+  /** Hadiah dari hewan peliharaan pagi ini. */
+  petGift?: string | null;
 }
 
 export function endDay(s: GameState, fainted: boolean): DaySummary {
   const earned = settleShipping(s);
+  const petGift = petOvernight(s, Math.random);
   const seasonChanged = advanceDay(s);
   if (seasonChanged) {
     for (const k of Object.keys(s.flags)) if (k.endsWith('Season')) delete s.flags[k];
@@ -42,6 +46,7 @@ export function endDay(s: GameState, fainted: boolean): DaySummary {
     rained,
     produced,
     hungry,
+    petGift,
     title: `${seasonName(s)}, Hari ${s.day}${s.year > 1 ? ` (Tahun ${s.year})` : ''}`,
   };
 }

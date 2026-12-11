@@ -5,6 +5,7 @@ import { DEPTH } from '../config';
 import type { Facing } from '../core/state';
 import { skinPrefix } from '../art/generate';
 import { VehicleSprite } from './VehicleSprite';
+import { PetSprite } from './PetSprite';
 
 /** Tampilkan pemain lain sedikit di masa lalu, supaya selalu ada dua titik untuk diinterpolasi. */
 const DELAY_MS = 120;
@@ -25,6 +26,7 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
   private prefix: string;
   private veh: VehicleSprite;
   private vcode = '';
+  private pet: PetSprite;
   facing: Facing = 'down';
 
   constructor(
@@ -56,6 +58,7 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
       .setDepth(DEPTH.FX - 1);
     this.zzz = scene.add.image(x + 6, y - 18, 'atlas', 'zzz').setVisible(false).setDepth(DEPTH.FX - 1);
     this.veh = new VehicleSprite(scene);
+    this.pet = new PetSprite(scene);
     this.face(f as Facing);
     this.push(x, y, f, false);
   }
@@ -64,6 +67,10 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
     if (!['down', 'up', 'left', 'right'].includes(f)) f = 'down';
     this.facing = f;
     this.setFrame(`${this.prefix}_${f}_0`);
+  }
+
+  setPet(code: string | undefined): void {
+    this.pet.set(code);
   }
 
   /** Kendaraan yang sedang dinaiki ('id:warna' atau ''). */
@@ -124,6 +131,7 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
     this.label.setPosition(Math.round(this.x), Math.round(this.y - 17));
     this.zzz.setPosition(this.x + 7, this.y - 22);
     this.veh.update(this.x, this.y, this.facing, this.y, this.visible);
+    this.pet.update(this.x, this.y, this.facing, delta, this.visible && !this.vcode.startsWith('perahu'));
   }
 
   destroy(fromScene?: boolean): void {
@@ -131,6 +139,7 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
     this.label?.destroy();
     this.zzz?.destroy();
     this.veh?.destroy();
+    this.pet?.destroy();
     super.destroy(fromScene);
   }
 }

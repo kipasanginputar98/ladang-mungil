@@ -496,6 +496,34 @@ function animalFrame(a: AnimalDef, frame: number): PixelCanvas {
   return pc;
 }
 
+/** Peliharaan menghadap kanan, warna terang supaya bisa diwarnai (tint). */
+function petFrame(kind: string, frame: number): PixelCanvas {
+  const pc = new PixelCanvas(14, 12);
+  const b = '#f4efe6';
+  const sh = '#d6cdbf';
+  const st = frame === 1 ? 1 : 0;
+  if (kind === 'kelinci') {
+    const by = 5 - st;
+    pc.disc(6, by + 3, 3.5, b).rect(3, by + 4, 7, 2, b).set(2, by + 4, '#ffffff');
+    pc.disc(10, by + 1, 2.5, b).rect(9, by - 4, 1, 4, b).rect(11, by - 4, 1, 4, b).set(9, by - 3, '#f0b0c0').set(11, by - 3, '#f0b0c0');
+    pc.set(11, by + 1, P.outline).set(12, by + 2, '#e07080');
+    pc.rect(4 + st, 10, 2, 1, sh).rect(8 - st, 10, 2, 1, sh);
+  } else {
+    const dog = kind === 'anjing';
+    pc.rect(3, 5, 7, 4, b).rect(4, 8, 5, 1, sh);
+    pc.rect(9, 2, 4, 4, b).set(11, 3, P.outline).set(13, 4, P.outline);
+    if (dog) pc.rect(9, 2, 2, 3, sh).rect(12, 5, 2, 1, b);
+    else pc.set(9, 1, b).set(12, 1, b).set(9, 0, sh).set(12, 0, sh);
+    // ekor
+    if (dog) pc.set(2, 4 - st, b).set(1, 3 - st, b);
+    else pc.set(2, 5, b).set(1, 4, b).set(1, 3 - st, b).set(2, 2 - st, b);
+    const lx = [3, 5, 7, 9];
+    lx.forEach((x, i) => pc.rect(x + (i % 2 === 0 ? st : -st), 9, 1, 2, i % 2 ? b : sh));
+  }
+  pc.outline(P.outline);
+  return pc;
+}
+
 function iconProduct(a: AnimalDef): PixelCanvas {
   const pc = new PixelCanvas(16, 16);
   if (a.art.type === 'chicken') {
@@ -975,6 +1003,7 @@ export function generateTextures(scene: Phaser.Scene): void {
     for (let f = 0; f < 2; f++) sheet.add(`animal_${a.id}_${f}`, animalFrame(a, f));
     sheet.add(`icon_${a.product.id}`, iconProduct(a));
   }
+  for (const k of ['kucing', 'anjing', 'kelinci']) for (let f = 0; f < 2; f++) sheet.add(`pet_${k}_${f}`, petFrame(k, f));
   sheet.add('icon_pakan', iconFeed());
   sheet.add('trough_empty', trough(false));
   sheet.add('trough_full', trough(true));
