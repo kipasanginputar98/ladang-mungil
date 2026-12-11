@@ -5,7 +5,7 @@ import { ctx } from '../core/ctx';
 import { bus, EV } from '../core/events';
 import { plotKey } from '../core/state';
 import { MAP, NPC, REGIONS, REGION_BY_ID } from '../data';
-import { myRegionId, regionAtPen } from '../systems/RegionSystem';
+import { doorTile, myRegionId, regionAtHouse, regionAtPen } from '../systems/RegionSystem';
 import type { AnimalState, PenState } from '../core/state';
 import { Player } from '../entities/Player';
 import { Npc } from '../entities/Npc';
@@ -16,7 +16,7 @@ import type { RemoteInfo } from '../core/ctx';
 import type { Facing } from '../core/state';
 import type { DaySummary } from '../systems/DaySystem';
 import { getPlot, isField } from '../systems/FarmSystem';
-import { inRect, resolveAction, isBlocked, type ActionHints, type Outcome } from '../systems/ActionSystem';
+import { houseOutcome, inRect, resolveAction, isBlocked, type ActionHints, type Outcome } from '../systems/ActionSystem';
 import { select, HOTBAR } from '../systems/InventorySystem';
 import { endDay } from '../systems/DaySystem';
 import { refreshMine } from '../systems/MiningSystem';
@@ -32,6 +32,7 @@ export class FarmScene extends Phaser.Scene {
   private npc!: Npc;
   private animals: Animal[] = [];
   private troughImgs = new Map<string, Phaser.GameObjects.Image>();
+  private houseImgs = new Map<string, Phaser.GameObjects.Image>();
   private regionLabels = new Map<string, Phaser.GameObjects.Text>();
   private cropSprites = new Map<string, Phaser.GameObjects.Image>();
   /** Batu urat di gua dan tanaman liar ("x,y" -> sprite). */
@@ -67,7 +68,7 @@ export class FarmScene extends Phaser.Scene {
     const tileset = map.addTilesetImage('tiles', 'tiles', TILE, TILE, 0, 0)!;
     this.layer = map.createLayer(0, tileset, 0, 0) as Phaser.Tilemaps.TilemapLayer;
     this.layer.setDepth(DEPTH.GROUND);
-    this.layer.setCollision([T.WATER, T.FENCE_H, T.FENCE_V, T.ROCK]);
+    this.layer.setCollision([T.WATER, T.DEEP, T.FENCE_H, T.FENCE_V, T.ROCK]);
     const W = MAP.width * TILE;
     const H = MAP.height * TILE;
     this.physics.world.setBounds(0, 0, W, H);
@@ -89,22 +90,28 @@ export class FarmScene extends Phaser.Scene {
         block(x * TILE + 3, y * TILE + 6, TILE - 6, TILE - 6);
       }),
     );
-    const { house, shop, bin } = MAP.objects;
-    this.add
-      .image(house.x * TILE, (house.y + house.h) * TILE, 'atlas', 'house')
-      .setOrigin(0, 1)
-      .setDepth(DEPTH.WORLD + (house.y + house.h) * TILE);
-    block(house.x * TILE, house.y * TILE, house.w * TILE, house.h * TILE);
+    const { shop } = MAP.objects;
+    // rumah + kotak kirim tiap kavling (rumah selalu di sebelah kebun pemiliknya)
+    for (const r of REGIONS) {
+      const house = r.house;
+      const img = this.add
+        .image(house.x * TILE, (house.y + house.h) * TILE, 'atlas', 'house')
+        .setOrigin(0, 1)
+        .setDepth(DEPTH.WORLD + (house.y + house.h) * TILE);
+      this.houseImgs.set(r.id, img);
+      block(house.x * TILE, house.y * TILE, house.w * TILE, house.h * TILE);
+      const bin = r.bin;
+      this.add
+        .image(bin.x * TILE + TILE / 2, bin.y * TILE + TILE, 'atlas', 'bin')
+        .setOrigin(0.5, 1)
+        .setDepth(DEPTH.WORLD + bin.y * TILE + TILE);
+      block(bin.x * TILE + 1, bin.y * TILE + 4, TILE - 2, TILE - 4);
+    }
     this.add
       .image(shop.x * TILE, (shop.y + shop.h) * TILE, 'atlas', 'shop')
       .setOrigin(0, 1)
       .setDepth(DEPTH.WORLD + (shop.y + shop.h) * TILE);
     block(shop.x * TILE, shop.y * TILE, shop.w * TILE, shop.h * TILE);
-    this.add
-      .image(bin.x * TILE + TILE / 2, bin.y * TILE + TILE, 'atlas', 'bin')
-      .setOrigin(0.5, 1)
-      .setDepth(DEPTH.WORLD + bin.y * TILE + TILE);
-    block(bin.x * TILE + 1, bin.y * TILE + 4, TILE - 2, TILE - 4);
 
     // ---- kandang ternak (kandang utama + kandang tiap kavling) ----
     this.troughImgs.clear();
@@ -170,8 +177,8 @@ export class FarmScene extends Phaser.Scene {
     // ---- karakter ----
     // save lama bisa menyimpan posisi yang sekarang tertutup objek baru (mis. kandang): pindah ke depan pintu
     if (!this.walkable(s.player.x, s.player.y)) {
-      const door = MAP.objects.house.door;
-      s.player = { x: door.x, y: door.y + 1, facing: 'down' };
+      const door = doorTile(myRegionId(s));
+      s.player = { x: door.x, y: door.y, facing: 'down' };
     }
     this.player = new Player(this, s.player.x, s.player.y, net ? skinPrefix(net.skin) : 'player');
     if (net && this.walkable(s.player.x, s.player.y)) this.player.setPosition(net.pos.x, net.pos.y);
@@ -492,9 +499,10 @@ export class FarmScene extends Phaser.Scene {
       playerTile: pt,
       online: !!ctx.net,
     };
-    const { house, shop } = MAP.objects;
+    const { shop } = MAP.objects;
     if (hints.npcNear) return this.applyOutcome({ t: 'npc' }, tx, ty);
-    if (inRect(house, tx, ty)) return this.applyOutcome({ t: 'sleep' }, tx, ty);
+    const home = regionAtHouse(tx, ty);
+    if (home) return this.applyOutcome(houseOutcome(ctx.state, home.id), tx, ty);
     if (inRect(shop, tx, ty)) return this.applyOutcome({ t: 'shop' }, tx, ty);
     // online: hasil langsung diprediksi & ditampilkan, server memeriksa dan mengoreksi bila perlu
     const o = resolveAction(ctx.state, tx, ty, hints);
@@ -508,7 +516,6 @@ export class FarmScene extends Phaser.Scene {
   /** Tampilkan hasil aksi (suara, partikel, update petak). Dipakai offline dan online. */
   applyOutcome(o: Outcome, tx: number, ty: number, mine = true): void {
     const time = this.time.now;
-    const { bin } = MAP.objects;
     const px = tx * TILE + TILE / 2;
     const py = ty * TILE + TILE / 2;
     const tool = () => mine && this.player.useTool(time);
@@ -527,7 +534,7 @@ export class FarmScene extends Phaser.Scene {
       case 'ship':
         if (o.ok) {
           ctx.audio.play('coin');
-          this.burst(bin.x * TILE + 8, bin.y * TILE + 4, 0xf7c948, 8);
+          this.burst(tx * TILE + 8, ty * TILE + 4, 0xf7c948, 8);
           if (mine) this.toast(o.msg);
         } else if (mine) this.fail(o.msg);
         break;

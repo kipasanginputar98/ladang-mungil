@@ -1,6 +1,6 @@
 // Data dunia room (ladang, waktu, pengaturan) + data per pemain (kavling, kandang, tas, uang),
 // dan jembatan ke logika game client (GameState "pandangan pemain").
-import { BALANCE, MAP, REGIONS, SEASONS } from '../../src/data';
+import { BALANCE, REGIONS, SEASONS } from '../../src/data';
 import { newGameState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing } from '../../src/core/state';
 import { refreshMine } from '../../src/systems/MiningSystem';
 import { refreshForage } from '../../src/systems/ForageSystem';
@@ -8,11 +8,22 @@ import { advanceDay } from '../../src/systems/TimeSystem';
 import { overnight } from '../../src/systems/FarmSystem';
 import { animalsOvernight } from '../../src/systems/AnimalSystem';
 import { settleShipping } from '../../src/systems/EconomySystem';
-import { regionTiles } from '../../src/systems/RegionSystem';
+import { doorTile, regionTiles } from '../../src/systems/RegionSystem';
 import { freshLog, markRipe, ripenAll, type Defense, type TheftLog } from '../../src/systems/StealSystem';
 import { TILE } from '../../src/config';
 
-export const WORLD_VERSION = 2;
+export const WORLD_VERSION = 3;
+
+/** Ladang kavling di peta v2 (sebelum rumah per kavling) dan geseran barisnya di peta v3. */
+const V2_FIELDS: { x: number; y: number; w: number; h: number; dy: number }[] = [
+  { x: 3, y: 32, w: 7, h: 5, dy: 4 },
+  { x: 23, y: 32, w: 7, h: 5, dy: 4 },
+  { x: 3, y: 40, w: 7, h: 5, dy: 8 },
+  { x: 23, y: 40, w: 7, h: 5, dy: 8 },
+  { x: 3, y: 48, w: 7, h: 5, dy: 12 },
+  { x: 23, y: 48, w: 7, h: 5, dy: 12 },
+  { x: 3, y: 56, w: 7, h: 5, dy: 16 },
+];
 /** Hari game maksimal yang dikejar saat room dibuka lagi setelah kosong. */
 export const MAX_CATCHUP_DAYS = 3;
 const REAL_MS_PER_CATCHUP_DAY = 24 * 60 * 60 * 1000;
@@ -138,6 +149,25 @@ export function migrateWorld(raw: Record<string, unknown>): WorldData {
     delete w.pen;
     w.version = 2;
   }
+  if (w.version < 3) {
+    // peta v3: kebun kavling bergeser ke bawah karena tiap kavling dapat rumah sendiri di atasnya
+    const plots: Record<string, Plot> = {};
+    for (const [k, pl] of Object.entries(w.plots ?? {})) {
+      const [x, y] = k.split(',').map(Number);
+      const f = V2_FIELDS.find((r) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h);
+      plots[f ? `${x},${y + f.dy}` : k] = pl;
+    }
+    w.plots = plots;
+    // tanaman liar dibuat ulang di area baru, pemain muncul di depan rumahnya masing-masing
+    delete w.forage;
+    for (const p of Object.values(w.players ?? {})) {
+      const d = doorSpawn(p.region);
+      p.x = d.x;
+      p.y = d.y;
+      p.facing = 'down';
+    }
+    w.version = 3;
+  }
   w.settings = { ...defaultSettings(!!w.isPrivate), ...(w.settings ?? {}) };
   w.log ??= [];
   for (const p of Object.values(w.players)) {
@@ -158,9 +188,10 @@ export function migrateWorld(raw: Record<string, unknown>): WorldData {
   return w;
 }
 
-export function doorSpawn(): { x: number; y: number } {
-  const d = MAP.objects.house.door;
-  return { x: d.x * TILE + TILE / 2, y: (d.y + 1) * TILE + TILE - 1 };
+/** Posisi bangun / muncul: depan pintu rumah kavling pemain (pixel, bawah-tengah). */
+export function doorSpawn(region = 'main'): { x: number; y: number } {
+  const d = doorTile(region);
+  return { x: d.x * TILE + TILE / 2, y: d.y * TILE + TILE - 1 };
 }
 
 /** Kavling kosong pertama. Pembuat room mendapat ladang utama. */
@@ -172,7 +203,7 @@ export function freeRegion(w: WorldData, forOwner: boolean): string | null {
 
 export function newPlayer(id: string, name: string, skin: number, region: string): PlayerData {
   const g = newGameState();
-  const sp = doorSpawn();
+  const sp = doorSpawn(region);
   const now = Date.now();
   return {
     id,
@@ -392,13 +423,12 @@ export function endWorldDay(w: WorldData, fainted: Set<string>, lenient = false)
     hungry[p.id] = r.hungry;
     writeBack(v, w, p);
   }
-  const door = doorSpawn();
-  let i = 0;
   for (const p of list) {
+    const door = doorSpawn(p.region);
     p.energy = fainted.has(p.id) ? Math.floor(p.maxEnergy * BALANCE.faintEnergyRatio) : p.maxEnergy;
     p.talkedToday = false;
     if (seasonChanged) for (const k of Object.keys(p.flags)) if (k.endsWith('Season')) delete p.flags[k];
-    p.x = door.x + ((i++ % 3) - 1) * 8;
+    p.x = door.x;
     p.y = door.y;
     p.facing = 'down';
   }

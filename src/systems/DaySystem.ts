@@ -1,10 +1,11 @@
 // Mengakhiri hari: tidur atau pingsan. Menggabungkan sistem waktu, tanaman dan ekonomi.
-import { BALANCE, MAP } from '../data';
+import { BALANCE } from '../data';
 import type { GameState } from '../core/state';
 import { advanceDay, seasonName } from './TimeSystem';
 import { overnight } from './FarmSystem';
 import { settleShipping } from './EconomySystem';
 import { animalsOvernight } from './AnimalSystem';
+import { doorTile, myRegionId } from './RegionSystem';
 
 export interface DaySummary {
   earned: number;
@@ -26,8 +27,8 @@ export function endDay(s: GameState, fainted: boolean): DaySummary {
   const { produced, hungry } = animalsOvernight(s);
   s.energy = fainted ? Math.floor(s.maxEnergy * BALANCE.faintEnergyRatio) : s.maxEnergy;
   s.talkedToday = false;
-  const door = MAP.objects.house.door;
-  s.player = { x: door.x, y: door.y + 1, facing: 'down' };
+  const door = doorTile(myRegionId(s));
+  s.player = { x: door.x, y: door.y, facing: 'down' };
   return {
     earned,
     fainted,

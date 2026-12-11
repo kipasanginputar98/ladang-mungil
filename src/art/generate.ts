@@ -121,6 +121,34 @@ function tileRock(): PixelCanvas {
   return pc;
 }
 
+function tileSand(): PixelCanvas {
+  const pc = new PixelCanvas(TILE, TILE).fill('#e8d49a');
+  speckle(pc, 31, ['#d6be82', '#d6be82', '#f4e6b8', '#c9ad70'], 26);
+  return pc;
+}
+
+function tileDeep(): PixelCanvas {
+  const pc = new PixelCanvas(TILE, TILE).fill('#2a5d9a');
+  speckle(pc, 32, ['#234f86', '#234f86'], 14);
+  const waves: [number, number][] = [
+    [3, 4],
+    [10, 9],
+    [5, 13],
+  ];
+  for (const [x, y] of waves) pc.rect(x, y, 3, 1, '#4a7fbc').set(x + 3, y + 1, '#4a7fbc');
+  return pc;
+}
+
+function tilePlank(): PixelCanvas {
+  const pc = tileWater();
+  for (let y = 0; y < TILE; y += 4) {
+    pc.rect(0, y, 16, 3, P.woodLight).rect(0, y + 3, 16, 1, P.woodDark);
+    pc.set((y * 5) % 13 + 1, y + 1, P.woodDark);
+  }
+  pc.rect(0, 0, 1, 16, P.woodDark).rect(15, 0, 1, 16, P.woodDark);
+  return pc;
+}
+
 function makeTiles(): HTMLCanvasElement {
   const tiles = [
     grassTile(1),
@@ -135,6 +163,9 @@ function makeTiles(): HTMLCanvasElement {
     tileFence(true),
     tileCave(),
     tileRock(),
+    tileSand(),
+    tileDeep(),
+    tilePlank(),
   ];
   const canvas = document.createElement('canvas');
   canvas.width = TILE * TILE_COUNT;

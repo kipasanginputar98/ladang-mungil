@@ -6,7 +6,7 @@ import { getPlot, harvest, isField, isRipe, plant, till, water } from './FarmSys
 import { removeAt, selectedSlot } from './InventorySystem';
 import { ship } from './EconomySystem';
 import { fillTrough, interactAnimal, type AnimalInteract } from './AnimalSystem';
-import { fieldDenied, myRegion, ownerName, regionAtField, regionAtPen } from './RegionSystem';
+import { fieldDenied, myRegion, ownerName, regionAtBin, regionAtField, regionAtHouse, regionAtPen } from './RegionSystem';
 import { mineHit, spotAt, type Rand } from './MiningSystem';
 import { eatSelected, forageAt, pickForage } from './ForageSystem';
 
@@ -60,12 +60,18 @@ export function isTrough(tx: number, ty: number): boolean {
 /** Petak di dunia yang tidak bisa diinjak (pohon, air, pagar, bangunan). */
 export function isBlocked(tx: number, ty: number): boolean {
   const ch = MAP.ground[ty]?.[tx];
-  if (!ch || ch === 'T' || ch === '~' || ch === '-' || ch === '|' || ch === 'R') return true;
-  const { house, shop, bin } = MAP.objects;
-  if (inRect(house, tx, ty) || inRect(shop, tx, ty)) return true;
+  if (!ch || ch === 'T' || ch === '~' || ch === 'W' || ch === '-' || ch === '|' || ch === 'R') return true;
+  if (inRect(MAP.objects.shop, tx, ty)) return true;
+  if (regionAtHouse(tx, ty) || regionAtBin(tx, ty)) return true;
   if (REGIONS.some((r) => r.pen.barn && inRect(r.pen.barn, tx, ty))) return true;
-  if (tx === bin.x && ty === bin.y) return true;
   return isTrough(tx, ty);
+}
+
+/** Interaksi dengan rumah: rumah sendiri = tidur, rumah orang = info. */
+export function houseOutcome(s: GameState, regionId: string): Outcome {
+  if (regionId === myRegion(s).id) return { t: 'sleep' };
+  const who = ownerName(s, regionId);
+  return { t: 'fail', msg: who ? `Ini rumah ${who}.` : 'Rumah ini belum ada pemiliknya.' };
 }
 
 function spend(s: GameState, cost: number): boolean {
@@ -77,14 +83,15 @@ function spend(s: GameState, cost: number): boolean {
 const TIRED: Outcome = { t: 'fail', msg: 'Terlalu lelah... pulang dan tidur dulu.' };
 
 export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHints): Outcome {
-  const { house, shop, bin } = MAP.objects;
+  const { shop } = MAP.objects;
   const pen = myRegion(s).pen;
   if (!h.serverSide) {
     if (h.npcNear) return { t: 'npc' };
-    if (inRect(house, tx, ty)) return { t: 'sleep' };
+    const home = regionAtHouse(tx, ty);
+    if (home) return houseOutcome(s, home.id);
     if (inRect(shop, tx, ty)) return { t: 'shop' };
   }
-  if (tx === bin.x && ty === bin.y) {
+  if (regionAtBin(tx, ty)) {
     const sel = selectedSlot(s);
     const kind = sel ? ITEMS[sel.id]?.kind : null;
     const msg = ship(s, s.selected);

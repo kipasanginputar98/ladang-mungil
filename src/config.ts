@@ -17,8 +17,11 @@ export const T = {
   FENCE_V: 9,
   CAVE: 10,
   ROCK: 11,
+  SAND: 12,
+  DEEP: 13,
+  PLANK: 14,
 } as const;
-export const TILE_COUNT = 12;
+export const TILE_COUNT = 15;
 
 export const CHAR_TO_TILE: Record<string, number> = {
   '.': T.GRASS,
@@ -32,6 +35,9 @@ export const CHAR_TO_TILE: Record<string, number> = {
   T: T.GRASS,
   c: T.CAVE,
   R: T.ROCK,
+  ':': T.SAND,
+  W: T.DEEP,
+  b: T.PLANK,
 };
 
 export const DEPTH = {

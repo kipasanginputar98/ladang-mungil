@@ -3,11 +3,11 @@ import { Room, ServerError, type Client } from 'colyseus';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { BALANCE, MAP, NPC, ITEMS, FEED, ONLINE } from '../../src/data';
 import { TILE } from '../../src/config';
-import { resolveAction, isBlocked, inRect, type Outcome } from '../../src/systems/ActionSystem';
+import { resolveAction, isBlocked, type Outcome } from '../../src/systems/ActionSystem';
 import { buy, sellAt } from '../../src/systems/EconomySystem';
 import { buyAnimal, upgradePen } from '../../src/systems/AnimalSystem';
 import { addItem, canFit, swap } from '../../src/systems/InventorySystem';
-import { regionAtField } from '../../src/systems/RegionSystem';
+import { nearHouse, regionAtField } from '../../src/systems/RegionSystem';
 import { isRipe } from '../../src/systems/FarmSystem';
 import { applySteal, canSteal, freshLog, rollSteal } from '../../src/systems/StealSystem';
 import { upgradePickaxe } from '../../src/systems/MiningSystem';
@@ -640,10 +640,8 @@ export class FarmRoom extends Room {
     if (!l) return;
     const on = !!m?.on;
     if (on) {
-      const { house } = MAP.objects;
       const f = this.feetTile(l.p);
-      const nearHouse = f.x >= house.x - 1 && f.x <= house.x + house.w && f.y >= house.y && f.y <= house.y + house.h + 1;
-      if (!nearHouse && !inRect(house, f.x, f.y)) return c.send('chat', { sys: true, text: 'Tidur hanya di rumah.' });
+      if (!nearHouse(l.p.region, f.x, f.y)) return c.send('chat', { sys: true, text: 'Tidur hanya di rumahmu sendiri.' });
     }
     l.asleep = on;
     this.checkAllAsleep();

@@ -240,11 +240,41 @@ export interface PenDef {
 }
 
 /** Kavling: ladang + kandang milik satu pemain ('main' = ladang utama; a0..a6 = kavling online). */
+export interface HouseRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  door: Pt;
+}
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 export interface RegionDef {
   id: string;
-  field: { x: number; y: number; w: number; h: number };
+  field: Rect;
   pen: PenDef;
   label: Pt;
+  /** Rumah pemilik kavling, tepat di sebelah kebunnya. */
+  house: HouseRect;
+  /** Kotak kirim milik kavling. */
+  bin: Pt;
+  /** Halaman untuk dekorasi. */
+  yard: Rect;
+}
+export interface WaterZone {
+  id: 'danau' | 'sungai' | 'laut' | 'lautdalam';
+  name: string;
+  rects: Rect[];
+}
+export interface PostDef {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
 }
 
 export interface MapDef {
@@ -261,6 +291,8 @@ export interface MapDef {
     regions: RegionDef[];
     cave: { x: number; y: number; w: number; h: number; label: Pt; spots: Pt[] };
     forage: { id: string; name: string; rects: { x: number; y: number; w: number; h: number }[] }[];
+    water: WaterZone[];
+    posts: PostDef[];
   };
 }
 export const MAP: MapDef = mapJson as MapDef;
