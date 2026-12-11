@@ -83,7 +83,7 @@ export function weights(s: GameState, zone: ZoneId, bait: BaitDef | null): { f: 
 
 /** Ukuran bilah tangkap minigame (0-1). */
 export function barSize(s: GameState): number {
-  return Math.min(0.6, rodOf(s).bar + (bobberDef(s.fishing?.bobber)?.bar ?? 0) + (perk(s, 'memancing', 5) ? 0.03 : 0));
+  return Math.min(0.7, rodOf(s).bar + (bobberDef(s.fishing?.bobber)?.bar ?? 0) + (perk(s, 'memancing', 5) ? 0.03 : 0));
 }
 
 /** Kesulitan efektif (pelampung berat menenangkan ikan). */

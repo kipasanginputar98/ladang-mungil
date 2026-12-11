@@ -96,6 +96,8 @@ const vehCode = (p: PlayerData) => {
   const r = p.vehicles?.riding;
   return r ? `${r}:${p.vehicles!.owned[r]?.color ?? 0}` : '';
 };
+/** Room privat: semua harus tidur. Room publik: cukup separuh pemain yang ada (dibulatkan ke atas). */
+export const sleepersNeeded = (present: number, isPrivate: boolean) => (isPrivate ? present : Math.max(1, Math.ceil(present / 2)));
 const SNAP_MS = 80; // ~12 kali per detik
 
 export class FarmRoom extends Room {
@@ -412,11 +414,12 @@ export class FarmRoom extends Room {
     }
   }
 
-  private endDay() {
+  private endDay(byVote = false) {
     if (this.ending) return;
     this.ending = true;
     const fainted = new Set<string>();
-    for (const l of this.live.values()) if (!l.asleep) fainted.add(l.p.id);
+    // hari berganti karena cukup banyak yang tidur (room publik): yang masih bangun tidak dihitung pingsan
+    if (!byVote) for (const l of this.live.values()) if (!l.asleep) fainted.add(l.p.id);
     const r = endWorldDay(this.world, fainted);
     for (const l of this.live.values()) {
       l.asleep = false;
@@ -446,8 +449,9 @@ export class FarmRoom extends Room {
   private checkAllAsleep() {
     const present = [...this.live.values()].filter((l) => !l.away);
     const asleep = present.filter((l) => l.asleep).length;
-    this.broadcast('sleepers', { asleep, total: present.length });
-    if (present.length > 0 && asleep === present.length) this.endDay();
+    const need = sleepersNeeded(present.length, this.world.isPrivate);
+    this.broadcast('sleepers', { asleep, total: present.length, need });
+    if (present.length > 0 && asleep >= need) this.endDay(asleep < present.length);
   }
 
   // ---------- pesan ----------

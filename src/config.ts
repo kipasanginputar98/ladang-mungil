@@ -1,6 +1,6 @@
 export const TILE = 16;
 export const GAME_TITLE = 'Ladang Mungil';
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 export const SAVE_SLOTS = 3;
 
 /** Indeks tile di tileset yang digenerate (lihat art/generate.ts). */

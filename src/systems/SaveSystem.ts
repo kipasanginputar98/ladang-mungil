@@ -1,6 +1,7 @@
 // Save/load ke localStorage dengan slot dan versi data (+ migrasi).
 import { SAVE_SLOTS, SAVE_VERSION } from '../config';
 import { newGameState, type GameState } from '../core/state';
+import { MAP } from '../data';
 
 const PREFIX = 'ladang-mungil:v';
 const key = (slot: number) => `ladang-mungil:slot:${slot}`;
@@ -32,6 +33,13 @@ const MIGRATIONS: Record<number, (s: Record<string, unknown>) => Record<string, 
   3: (s) => ({ ...s, inventory: giveTool(s.inventory as unknown[], 'rod') }),
   // v4 -> v5: rumah (gubuk) + kapak untuk kayu.
   4: (s) => ({ ...s, inventory: giveTool(s.inventory as unknown[], 'axe') }),
+  // v5 -> v6: peta v4 (gua tambang besar, tunggul pindah). Ladang utama tidak bergeser; tambang & tunggul dibuat ulang.
+  5: (s) => {
+    const { mine: _m, woods: _w, ...rest } = s;
+    const pl = (s.player as { x: number; y: number; facing: string } | undefined) ?? null;
+    const sp = MAP.objects.playerSpawn;
+    return { ...rest, player: pl ? { x: sp.x, y: sp.y, facing: 'down' } : pl, vehicles: s.vehicles ? { ...(s.vehicles as object), riding: null } : s.vehicles };
+  },
 };
 
 /** Taruh alat di slot kosong pertama kalau belum punya. */

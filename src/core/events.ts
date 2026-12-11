@@ -64,6 +64,7 @@ export const EV = {
   NET_EMOTE: 'net-emote', // (sid, emoteId)
   NET_TRADE: 'net-trade', // keadaan tukar barang berubah
   TRADE_INVITE: 'trade-invite', // ({pid,name}) ajakan tukar barang masuk
+  OPEN_MAP: 'open-map', // peta dunia
   OPEN_PET: 'open-pet', // panel hewan peliharaan
   OPEN_TRADE: 'open-trade', // panel tukar barang
   NET_STATUS: 'net-status', // ('drop' | 'ok' | 'lost', pesan?)

@@ -48,6 +48,7 @@ Upload hasil build ke itch.io sebagai draft (lihat bawah), lalu buka link-nya di
 | Tas | I, Tab, B | tombol **TAS** |
 | Menu jeda | Esc, P | tombol ≡ kanan atas |
 | Chat (online) | T | tombol **Chat** kanan atas |
+| Peta | M | tombol **Peta** kanan atas |
 | Naik / turun kendaraan | V | tombol hijau **NAIK/TURUN** (muncul kalau punya kendaraan) |
 | Tampilkan FPS | F3 | menu jeda → Tampilkan FPS |
 
@@ -102,6 +103,20 @@ maksimal 4 per area, muncul lagi setiap pagi. Ambil dengan tekan aksi (alat apa 
 
 Daun Herbal bisa dimakan: pilih di hotbar lalu tekan aksi (+15 energi). Bijih dan tanaman liar dijual di kios
 atau kotak kayu. Data ada di `src/data/forage.json`.
+
+## Revisi terbaru
+
+- **Peta** (M / tombol Peta): seluruh dunia dengan posisimu, posisi pemain lain (online, dengan nama), kebunmu,
+  kebun pemain lain (nama pemiliknya), kios, papan permintaan, gua tambang, danau/laut, dan pos perjalanan
+  (hijau = sudah dibeli). Posisi diperbarui 4x per detik.
+- **Kebun semua pemain sama luas**: kebun 14x10 dan kandang 12x6 dengan lumbung, sama dengan ladang utama
+  (peta v4, 70x112). Tanaman dan dekorasi halaman di dunia online lama ikut dipindah otomatis.
+- **Gua tambang lebih luas**: 26x14 petak dengan 32 batu urat (dulu 12).
+- **Memancing lebih mudah**: bilah tangkap lebih lebar, ikan bergerak lebih pelan, progres turun lebih lambat,
+  waktu menekan saat ikan menggigit 2 detik (dulu 1,3), dan gigitan datang lebih cepat.
+- **Tidur di room publik**: hari berganti saat **separuh** pemain yang ada sudah tidur (dibulatkan ke atas),
+  dan pemain yang masih bangun tidak dihitung pingsan. Room privat tetap menunggu semua pemain tidur.
+  Jam 02:00 hari tetap berganti otomatis.
 
 ## Fitur update ke-3
 

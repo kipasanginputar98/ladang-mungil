@@ -23,9 +23,9 @@ function angler(): GameState {
 describe('zona air', () => {
   it('mengenali danau, sungai, laut, dan laut dalam', () => {
     expect(zoneAt(LAKE.x, LAKE.y)).toBe('danau');
-    expect(zoneAt(42, 40)).toBe('sungai');
-    expect(zoneAt(10, 83)).toBe('laut');
-    expect(zoneAt(10, 88)).toBe('lautdalam');
+    expect(zoneAt(65, 40)).toBe('sungai');
+    expect(zoneAt(10, 103)).toBe('laut');
+    expect(zoneAt(10, 108)).toBe('lautdalam');
     expect(zoneAt(5, 5)).toBeNull();
   });
 });

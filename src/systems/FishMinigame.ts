@@ -50,7 +50,7 @@ export function stepMinigame(g: Minigame, dt: number, hold: boolean, rand: () =>
   // ikan
   g.fishTimer -= dt;
   if (g.fishTimer <= 0) {
-    const jump = 0.15 + d * 0.06;
+    const jump = 0.12 + d * 0.045;
     let t = g.fishPos + (rand() * 2 - 1) * jump;
     if (g.info.move === 'tenggelam') t -= 0.1 * rand();
     if (g.info.move === 'melesat' && rand() < 0.35) t = rand();
@@ -58,7 +58,7 @@ export function stepMinigame(g: Minigame, dt: number, hold: boolean, rand: () =>
     const base = g.info.move === 'lincah' ? 0.45 : g.info.move === 'tenang' ? 1.1 : 0.8;
     g.fishTimer = base * (0.6 + rand() * 0.8) * Math.max(0.35, 1.2 - d * 0.08);
   }
-  const speed = 0.4 + d * 0.16 + (g.info.move === 'melesat' ? 0.4 : 0);
+  const speed = 0.3 + d * 0.11 + (g.info.move === 'melesat' ? 0.3 : 0);
   const diff = g.fishTarget - g.fishPos;
   g.fishPos += Math.sign(diff) * Math.min(Math.abs(diff), speed * dt);
   // progres

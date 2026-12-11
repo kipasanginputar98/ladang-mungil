@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import { DEPTH, TILE } from '../config';
 import { ctx } from '../core/ctx';
 import { bus, EV } from '../core/events';
-import { ITEMS } from '../data';
+import { FISHING, ITEMS } from '../data';
 import { castLine, hookFish, reelFish, type FishInfo, type FishSession, type ReelResult } from '../systems/FishingSystem';
 import { newMinigame, stepMinigame, type Minigame } from '../systems/FishMinigame';
 
@@ -102,7 +102,7 @@ export class FishingCtl {
       if (pressed) return void this.hook();
       if (moved) return this.cancel('Kail ditarik.');
       // terlambat: kirim juga supaya server menutup sesi
-      if (now > this.biteAt + 1600) return void this.hook();
+      if (now > this.biteAt + FISHING.hookWindowMs) return void this.hook();
     } else if (this.phase === 'reel' && this.game) {
       const hold = ctx.input.isDown('action');
       stepMinigame(this.game, Math.min(0.05, dtMs / 1000), hold, Math.random);

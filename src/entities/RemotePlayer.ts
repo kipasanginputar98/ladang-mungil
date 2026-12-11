@@ -32,7 +32,7 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
   constructor(
     scene: Phaser.Scene,
     readonly sid: string,
-    name: string,
+    readonly playerName: string,
     skin: number,
     x: number,
     y: number,
@@ -45,7 +45,7 @@ export class RemotePlayer extends Phaser.GameObjects.Sprite {
     this.setOrigin(0.5, 1);
     this.shadow = scene.add.image(x, y, 'atlas', 'shadow').setOrigin(0.5, 0.75);
     this.label = scene.add
-      .text(x, y - 18, name, {
+      .text(x, y - 18, playerName, {
         fontFamily: 'monospace',
         fontSize: '6px',
         fontStyle: 'bold',

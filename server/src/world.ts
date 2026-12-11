@@ -1,7 +1,7 @@
 // Data dunia room (ladang, waktu, pengaturan) + data per pemain (kavling, kandang, tas, uang),
 // dan jembatan ke logika game client (GameState "pandangan pemain").
 import { sha256Hex } from '../../src/systems/sha256';
-import { BALANCE, REGIONS, SEASONS } from '../../src/data';
+import { BALANCE, REGIONS, REGION_BY_ID, SEASONS } from '../../src/data';
 import { newFishing, newGameState, newHouse, type FishingState, type HouseState, type VehicleState, type MachineState, type Placed, type WoodState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing, type QuestState, type PetState } from '../../src/core/state';
 import { refreshMine } from '../../src/systems/MiningSystem';
 import { refreshWood } from '../../src/systems/WoodSystem';
@@ -17,7 +17,7 @@ import { doorTile, regionTiles } from '../../src/systems/RegionSystem';
 import { freshLog, markRipe, ripenAll, type Defense, type TheftLog } from '../../src/systems/StealSystem';
 import { TILE } from '../../src/config';
 
-export const WORLD_VERSION = 3;
+export const WORLD_VERSION = 4;
 
 /** Ladang kavling di peta v2 (sebelum rumah per kavling) dan geseran barisnya di peta v3. */
 const V2_FIELDS: { x: number; y: number; w: number; h: number; dy: number }[] = [
@@ -29,6 +29,16 @@ const V2_FIELDS: { x: number; y: number; w: number; h: number; dy: number }[] = 
   { x: 23, y: 48, w: 7, h: 5, dy: 12 },
   { x: 3, y: 56, w: 7, h: 5, dy: 16 },
 ];
+/** Kebun & halaman kavling di peta v3, dan posisi barunya di peta v4 (kebun 7x5 -> 14x10, isi lama di pojok kiri atas). */
+const V3_REGIONS: Record<string, { field: { x: number; y: number; w: number; h: number }; yard: { x: number; y: number } }> = {
+  a0: { field: { x: 3, y: 36, w: 7, h: 5 }, yard: { x: 7, y: 31 } },
+  a1: { field: { x: 23, y: 36, w: 7, h: 5 }, yard: { x: 27, y: 31 } },
+  a2: { field: { x: 3, y: 48, w: 7, h: 5 }, yard: { x: 7, y: 43 } },
+  a3: { field: { x: 23, y: 48, w: 7, h: 5 }, yard: { x: 27, y: 43 } },
+  a4: { field: { x: 3, y: 60, w: 7, h: 5 }, yard: { x: 7, y: 55 } },
+  a5: { field: { x: 23, y: 60, w: 7, h: 5 }, yard: { x: 27, y: 55 } },
+  a6: { field: { x: 3, y: 72, w: 7, h: 5 }, yard: { x: 7, y: 67 } },
+};
 /** Hari game maksimal yang dikejar saat room dibuka lagi setelah kosong. */
 export const MAX_CATCHUP_DAYS = 3;
 const REAL_MS_PER_CATCHUP_DAY = 24 * 60 * 60 * 1000;
@@ -197,6 +207,37 @@ export function migrateWorld(raw: Record<string, unknown>): WorldData {
       p.facing = 'down';
     }
     w.version = 3;
+  }
+  if (w.version < 4) {
+    // peta v4: semua kebun kavling sebesar ladang utama dan letaknya pindah; isi kebun & dekorasi halaman ikut digeser
+    const plots: Record<string, Plot> = {};
+    for (const [k, pl] of Object.entries(w.plots ?? {})) {
+      const [x, y] = k.split(',').map(Number);
+      const hit = Object.entries(V3_REGIONS).find(([, r]) => x >= r.field.x && y >= r.field.y && x < r.field.x + r.field.w && y < r.field.y + r.field.h);
+      const to = hit && REGION_BY_ID[hit[0]];
+      if (hit && to) plots[`${x - hit[1].field.x + to.field.x},${y - hit[1].field.y + to.field.y}`] = pl;
+      else if (!hit) plots[k] = pl;
+    }
+    w.plots = plots;
+    delete w.forage;
+    for (const p of Object.values(w.players ?? {})) {
+      const old = V3_REGIONS[p.region];
+      const to = REGION_BY_ID[p.region];
+      if (old && to && p.house?.yard) {
+        const dx = to.yard.x - old.yard.x;
+        const dy = to.yard.y - old.yard.y;
+        p.house.yard = p.house.yard.map((o) => ({ ...o, x: o.x + dx, y: o.y + dy }));
+      }
+      // titik tambang & tunggul pohon berubah: dibuat ulang besok/ saat dibuka
+      delete p.mine;
+      delete p.woods;
+      const d = doorSpawn(p.region);
+      p.x = d.x;
+      p.y = d.y;
+      p.facing = 'down';
+      if (p.vehicles) p.vehicles.riding = null;
+    }
+    w.version = 4;
   }
   w.settings = { ...defaultSettings(!!w.isPrivate), ...(w.settings ?? {}) };
   w.log ??= [];

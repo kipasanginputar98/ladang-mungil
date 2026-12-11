@@ -33,6 +33,7 @@ import type { Minigame } from '../systems/FishMinigame';
 import { LeaderboardPanel } from '../ui/LeaderboardPanel';
 import { TradePanel } from '../ui/TradePanel';
 import { PetPanel } from '../ui/PetPanel';
+import { MapPanel, type MapMarker } from '../ui/MapPanel';
 
 export class UIScene extends Phaser.Scene {
   private s = 2;
@@ -147,6 +148,12 @@ export class UIScene extends Phaser.Scene {
       this.open('quest', new LeaderboardPanel(this, this.area, () => this.close()));
       this.reopen = () => bus.emit(EV.OPEN_LEADERBOARD);
     });
+    on(EV.OPEN_MAP, () => {
+      this.closeModalSilently();
+      const farm = this.scene.get('Farm') as unknown as { mapMarkers?: () => MapMarker[] };
+      this.open('map', new MapPanel(this, this.area, () => this.close(), () => farm.mapMarkers?.() ?? []));
+      this.reopen = () => bus.emit(EV.OPEN_MAP);
+    });
     on(EV.OPEN_PET, () => {
       this.closeModalSilently();
       this.open('pet', new PetPanel(this, this.area, () => this.close()));
@@ -191,7 +198,7 @@ export class UIScene extends Phaser.Scene {
       on(EV.NET_CHAT, (m: ChatMsg) => this.addChat(m));
       on(EV.NET_NOTE, (n: NoteMsg) => this.toast(n.text));
       on(EV.OPEN_CHAT, (to: string | null) => this.openChat(to));
-      on(EV.NET_SLEEPERS, (a: number, t: number) => this.sleepBox?.show(this.sleepContent(a, t)));
+      on(EV.NET_SLEEPERS, (a: number, t: number, n: number) => this.sleepBox?.show(this.sleepContent(a, t, n)));
       on(EV.NET_NEWDAY, () => this.closeModalSilently());
       on(EV.NET_STATUS, (st: string, msg?: string) => this.onNetStatus(st, msg));
       const onKey = (e: KeyboardEvent) => {
@@ -274,6 +281,13 @@ export class UIScene extends Phaser.Scene {
     if (!touch) {
       const bagBtn = button(this, R - bs * 2 - 2 * s, Tp, bs, bs, 'I', s, () => ctx.input.tap('bag'));
       this.fixed.push(bagBtn.container);
+    }
+    {
+      // tombol peta: kiri tombol chat (online) atau kiri tombol tas/menu
+      const mapW = 24 * s;
+      const right = R - bs - (touch ? 0 : bs + 2 * s) - (ctx.net ? 26 * s + 2 * s : 0);
+      const mapBtn = button(this, right - mapW - 2 * s, Tp, mapW, bs, 'Peta', s, () => bus.emit(EV.OPEN_MAP));
+      this.fixed.push(mapBtn.container);
     }
 
     const hbW = Hotbar.width(s);
@@ -393,9 +407,12 @@ export class UIScene extends Phaser.Scene {
     }
   }
 
-  private sleepContent(asleep: number, total: number): DialogContent {
+  private sleepContent(asleep: number, total: number, need = total): DialogContent {
     return {
-      text: `Menunggu pemain lain tidur... (${asleep}/${total})\nHari berganti saat semua tidur, atau otomatis jam 02:00.`,
+      text:
+        need < total
+          ? `Tidur... (${asleep}/${total}, butuh ${need})\nRoom publik: hari berganti saat separuh pemain tidur, atau otomatis jam 02:00. Yang masih bangun tidak pingsan.`
+          : `Menunggu pemain lain tidur... (${asleep}/${total})\nHari berganti saat semua tidur, atau otomatis jam 02:00.`,
       choices: [
         {
           label: 'Bangun lagi',
@@ -494,7 +511,7 @@ export class UIScene extends Phaser.Scene {
               bus.emit(EV.REQUEST_SLEEP);
               if (ctx.net) {
                 const total = ctx.net.playerCount;
-                const box = new DialogBox(this, this.area, this.sleepContent(1, total), () => {});
+                const box = new DialogBox(this, this.area, this.sleepContent(1, total, ctx.net.isPrivate ? total : Math.max(1, Math.ceil(total / 2))), () => {});
                 this.open('sleep', box);
                 this.sleepBox = box;
               }

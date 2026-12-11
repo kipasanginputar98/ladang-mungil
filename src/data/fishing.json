@@ -1,32 +1,142 @@
 {
   "_doc": "Aturan memancing. rarityWeight = peluang relatif tiap kelangkaan. Joran: bar = ukuran bilah minigame (0-1), rare = pengali peluang ikan jarang ke atas, energy = energi per lempar. Umpan habis 1 tiap lempar. Pelampung tidak habis. dailySellCap = batas jual per jenis ikan per hari (kios + kotak kirim).",
-  "rarityWeight": { "umum": 60, "jarang": 25, "langka": 9, "legenda": 2.5 },
-  "rarityName": { "umum": "Umum", "jarang": "Jarang", "langka": "Langka", "legenda": "Legenda" },
-  "dailySellCap": { "langka": 5, "legenda": 2 },
-  "biteMs": [1800, 6500],
-  "hookWindowMs": 1300,
+  "rarityWeight": {
+    "umum": 60,
+    "jarang": 25,
+    "langka": 9,
+    "legenda": 2.5
+  },
+  "rarityName": {
+    "umum": "Umum",
+    "jarang": "Jarang",
+    "langka": "Langka",
+    "legenda": "Legenda"
+  },
+  "dailySellCap": {
+    "langka": 5,
+    "legenda": 2
+  },
+  "biteMs": [
+    1500,
+    4500
+  ],
+  "hookWindowMs": 2000,
   "latencyMs": 450,
   "maxReelMs": 90000,
   "junkChance": 0.07,
-  "minigame": { "start": 0.3, "fill": 0.34, "drain": 0.2, "gravity": 1.5, "lift": 3.2 },
+  "minigame": {
+    "start": 0.4,
+    "fill": 0.42,
+    "drain": 0.13,
+    "gravity": 1.2,
+    "lift": 2.6
+  },
   "rods": [
-    { "level": 1, "name": "Joran Bambu", "bar": 0.26, "rare": 1, "energy": 3 },
-    { "level": 2, "name": "Joran Fiber", "price": 800, "ore": "copper", "qty": 5, "bar": 0.31, "rare": 1.15, "energy": 3 },
-    { "level": 3, "name": "Joran Karbon", "price": 2500, "ore": "iron", "qty": 5, "bar": 0.36, "rare": 1.35, "energy": 2 },
-    { "level": 4, "name": "Joran Emas", "price": 6000, "ore": "gold", "qty": 3, "bar": 0.42, "rare": 1.6, "energy": 2 }
+    {
+      "level": 1,
+      "name": "Joran Bambu",
+      "bar": 0.34,
+      "rare": 1,
+      "energy": 3
+    },
+    {
+      "level": 2,
+      "name": "Joran Fiber",
+      "price": 800,
+      "ore": "copper",
+      "qty": 5,
+      "bar": 0.39,
+      "rare": 1.15,
+      "energy": 3
+    },
+    {
+      "level": 3,
+      "name": "Joran Karbon",
+      "price": 2500,
+      "ore": "iron",
+      "qty": 5,
+      "bar": 0.44,
+      "rare": 1.35,
+      "energy": 2
+    },
+    {
+      "level": 4,
+      "name": "Joran Emas",
+      "price": 6000,
+      "ore": "gold",
+      "qty": 3,
+      "bar": 0.5,
+      "rare": 1.6,
+      "energy": 2
+    }
   ],
   "baits": [
-    { "id": "cacing", "name": "Umpan Cacing", "price": 8, "wait": 0.7, "rare": 1, "desc": "Ikan menggigit lebih cepat." },
-    { "id": "udang", "name": "Umpan Udang", "price": 25, "wait": 0.8, "rare": 1.4, "zones": ["laut", "lautdalam"], "desc": "Disukai ikan laut: ikan jarang lebih sering." },
-    { "id": "ajaib", "name": "Umpan Ajaib", "price": 70, "wait": 0.6, "rare": 1.7, "legend": 2, "desc": "Ikan langka dan legenda lebih sering muncul." }
+    {
+      "id": "cacing",
+      "name": "Umpan Cacing",
+      "price": 8,
+      "wait": 0.7,
+      "rare": 1,
+      "desc": "Ikan menggigit lebih cepat."
+    },
+    {
+      "id": "udang",
+      "name": "Umpan Udang",
+      "price": 25,
+      "wait": 0.8,
+      "rare": 1.4,
+      "zones": [
+        "laut",
+        "lautdalam"
+      ],
+      "desc": "Disukai ikan laut: ikan jarang lebih sering."
+    },
+    {
+      "id": "ajaib",
+      "name": "Umpan Ajaib",
+      "price": 70,
+      "wait": 0.6,
+      "rare": 1.7,
+      "legend": 2,
+      "desc": "Ikan langka dan legenda lebih sering muncul."
+    }
   ],
   "bobbers": [
-    { "id": "gabus", "name": "Pelampung Gabus", "price": 250, "rod": 2, "bar": 0.05, "desc": "Bilah tangkap lebih lebar." },
-    { "id": "berat", "name": "Pelampung Berat", "price": 450, "rod": 2, "calm": 1, "desc": "Ikan bergerak lebih tenang." },
-    { "id": "harta", "name": "Pelampung Harta", "price": 700, "rod": 3, "treasure": 0.15, "desc": "Kadang ikut menarik peti kecil berisi bijih atau uang." }
+    {
+      "id": "gabus",
+      "name": "Pelampung Gabus",
+      "price": 250,
+      "rod": 2,
+      "bar": 0.05,
+      "desc": "Bilah tangkap lebih lebar."
+    },
+    {
+      "id": "berat",
+      "name": "Pelampung Berat",
+      "price": 450,
+      "rod": 2,
+      "calm": 1,
+      "desc": "Ikan bergerak lebih tenang."
+    },
+    {
+      "id": "harta",
+      "name": "Pelampung Harta",
+      "price": 700,
+      "rod": 3,
+      "treasure": 0.15,
+      "desc": "Kadang ikut menarik peti kecil berisi bijih atau uang."
+    }
   ],
   "junk": [
-    { "id": "kaleng", "name": "Kaleng Bekas", "price": 1 },
-    { "id": "ranting", "name": "Ranting Basah", "price": 1 }
+    {
+      "id": "kaleng",
+      "name": "Kaleng Bekas",
+      "price": 1
+    },
+    {
+      "id": "ranting",
+      "name": "Ranting Basah",
+      "price": 1
+    }
   ]
 }

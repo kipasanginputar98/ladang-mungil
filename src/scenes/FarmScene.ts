@@ -889,6 +889,13 @@ export class FarmScene extends Phaser.Scene {
 
   // ---------- kendaraan ----------
   /** Samakan gambar & kecepatan kendaraan dengan state (setelah naik/turun/cat, atau data server). */
+  /** Penanda untuk peta: kamu + pemain lain di room. */
+  mapMarkers(): { name: string; x: number; y: number; me?: boolean }[] {
+    const list: { name: string; x: number; y: number; me?: boolean }[] = [{ name: 'Kamu', x: this.player.x, y: this.player.y, me: true }];
+    for (const r of this.remotes.values()) list.push({ name: r.playerName, x: r.x, y: r.y });
+    return list;
+  }
+
   syncVehicle(): void {
     this.pet?.set(petCode(ctx.state));
     const s = ctx.state;
@@ -1154,6 +1161,7 @@ export class FarmScene extends Phaser.Scene {
     if (inp.consume('next')) select(s, s.selected + 1);
     if (inp.consume('prev')) select(s, s.selected - 1);
     if (inp.consume('bag')) bus.emit(EV.OPEN_BAG);
+    if (inp.consume('map')) bus.emit(EV.OPEN_MAP);
     if (inp.consume('menu')) bus.emit(EV.OPEN_PAUSE);
 
     // gerak

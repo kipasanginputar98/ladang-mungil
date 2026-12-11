@@ -39,17 +39,17 @@ describe('kendaraan', () => {
   it('perahu hanya dari dermaga, lalu bergerak di air dan turun ke darat', () => {
     const s = rich();
     expect(buyVehicle(s, 'perahu')).toBeNull();
-    expect(mount(s, 'perahu', { x: 5, y: 80 }, 'down').err).toMatch(/dermaga/);
-    const r = mount(s, 'perahu', { x: 9, y: 84 }, 'down');
+    expect(mount(s, 'perahu', { x: 5, y: 100 }, 'down').err).toMatch(/dermaga/);
+    const r = mount(s, 'perahu', { x: 9, y: 104 }, 'down');
     expect(r.err).toBeNull();
-    expect(r.to).toEqual({ x: 9, y: 85 });
-    expect(blockedFor(s, 9, 86)).toBe(false); // laut dalam
-    expect(blockedFor(s, 9, 80)).toBe(true); // pasir
-    expect(dismount(s, { x: 9, y: 87 }, 'down').err).not.toBeNull(); // masih di tengah laut
-    expect(dismount(s, { x: 8, y: 85 }, 'right').err).not.toBeNull(); // depan masih air
-    const d = dismount(s, { x: 9, y: 85 }, 'up');
+    expect(r.to).toEqual({ x: 9, y: 105 });
+    expect(blockedFor(s, 9, 106)).toBe(false); // laut dalam
+    expect(blockedFor(s, 9, 100)).toBe(true); // pasir
+    expect(dismount(s, { x: 9, y: 107 }, 'down').err).not.toBeNull(); // masih di tengah laut
+    expect(dismount(s, { x: 8, y: 105 }, 'right').err).not.toBeNull(); // depan masih air
+    const d = dismount(s, { x: 9, y: 105 }, 'up');
     expect(d.err).toBeNull();
-    expect(d.to).toEqual({ x: 9, y: 84 }); // kembali ke dermaga
+    expect(d.to).toEqual({ x: 9, y: 104 }); // kembali ke dermaga
   });
 
   it('bak gerobak hanya saat naik gerobak', () => {
@@ -74,7 +74,7 @@ describe('pos perjalanan cepat', () => {
     expect(buyPost(s, 'pantai')).toMatch(/sudah/);
     const r = travel(s, { x: 26, y: 8 }, 'pantai');
     expect(r.err).toBeNull();
-    expect(r.to).toEqual({ x: 14, y: 80 });
+    expect(r.to).toEqual({ x: 14, y: 100 });
     expect(travel(s, { x: 5, y: 5 }, 'pantai').err).toMatch(/dekat pos/);
   });
 });

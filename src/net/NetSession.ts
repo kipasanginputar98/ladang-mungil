@@ -514,7 +514,7 @@ export class NetSession implements NetLike {
       ctx.time.reset();
       bus.emit(EV.NET_NEWDAY, m.pos, m.sum);
     });
-    r.onMessage('sleepers', (m: { asleep: number; total: number }) => bus.emit(EV.NET_SLEEPERS, m.asleep, m.total));
+    r.onMessage('sleepers', (m: { asleep: number; total: number; need?: number }) => bus.emit(EV.NET_SLEEPERS, m.asleep, m.total, m.need ?? m.total));
     r.onMessage('chat', (m: ChatMsg) => {
       if (m.pid && this.muted.has(m.pid)) return;
       m.at = Date.now();
