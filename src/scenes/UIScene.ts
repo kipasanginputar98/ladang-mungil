@@ -17,7 +17,10 @@ import { PauseMenu } from '../ui/PauseMenu';
 import type { Area, Modal } from '../ui/Modal';
 import { isTouchDevice, safeArea, uiScale } from '../ui/layout';
 import { button, text } from '../ui/widgets';
-import { chatInput, domFormOpen } from '../ui/DomForm';
+import { chatInput, domFormOpen, domList } from '../ui/DomForm';
+import { chatOverlay } from '../ui/chatPrefs';
+import { CHAT, parseWhisper } from '../systems/ChatFilter';
+import type { ChatMsg, NoteMsg } from '../core/ctx';
 import { FishingOverlay } from '../ui/FishingOverlay';
 import { FishBook } from '../ui/FishBook';
 import { HousePanel, type VisitData } from '../ui/HousePanel';
@@ -92,7 +95,9 @@ export class UIScene extends Phaser.Scene {
       this.fishUi = null;
     });
     if (ctx.net) {
-      on(EV.NET_CHAT, (m: { name?: string; text: string; sys?: boolean }) => this.addChat(m));
+      on(EV.NET_CHAT, (m: ChatMsg) => this.addChat(m));
+      on(EV.NET_NOTE, (n: NoteMsg) => this.toast(n.text));
+      on(EV.OPEN_CHAT, (to: string | null) => this.openChat(to));
       on(EV.NET_SLEEPERS, (a: number, t: number) => this.sleepBox?.show(this.sleepContent(a, t)));
       on(EV.NET_NEWDAY, () => this.closeModalSilently());
       on(EV.NET_STATUS, (st: string, msg?: string) => this.onNetStatus(st, msg));
@@ -229,30 +234,61 @@ export class UIScene extends Phaser.Scene {
   }
 
   // ---------- online ----------
-  private openChat(): void {
+  private openChat(to: string | null = null): void {
     const net = ctx.net;
-    if (!net || ctx.modal) return;
+    if (!net || (ctx.modal && ctx.modal !== 'pause')) return;
+    if (ctx.modal === 'pause') this.close();
     ctx.modal = 'pause'; // bekukan pemain selama mengetik
-    chatInput(
-      (t) => net.send('chat', { text: t }),
-      () => {
+    const names = new Map(net.others.map((o) => [o.pid, o.name]));
+    chatInput({
+      targets: [...names].map(([pid, name]) => ({ pid, name })),
+      to,
+      emotes: CHAT.emotes,
+      autofocus: !isTouchDevice(),
+      onSend: (t, toPid) => {
+        // "/w Nama pesan" juga bisa dipakai untuk berbisik
+        const w = parseWhisper(t);
+        if (w) {
+          const hit = [...names].find(([, n]) => n.toLowerCase() === w.to.toLowerCase()) ?? [...names].find(([, n]) => n.toLowerCase().startsWith(w.to.toLowerCase()));
+          if (!hit) return this.toast(`Tidak ada pemain bernama ${w.to} di room.`);
+          return net.chat(w.text, hit[0]);
+        }
+        net.chat(t, toPid);
+      },
+      onEmote: (id) => net.emote(id),
+      onHistory: () => void this.showHistory(),
+      onClose: () => {
         if (ctx.modal === 'pause' && !this.modal) ctx.modal = null;
       },
-    );
+    });
   }
 
-  private addChat(m: { name?: string; text: string; sys?: boolean }): void {
+  private chatLine(m: ChatMsg): string {
+    if (m.w) return m.pid === ctx.net?.pid ? `[bisik ke ${m.w.name}] ${m.text}` : `[bisik dari ${m.name}] ${m.text}`;
+    return `${m.name}: ${m.text}`;
+  }
+
+  private async showHistory(): Promise<void> {
+    const net = ctx.net;
+    if (!net) return;
+    const fmt = (at?: number) => (at ? new Date(at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '');
+    ctx.modal = 'pause';
+    await domList('Riwayat chat', net.history.map((m) => ({ text: this.chatLine(m), sub: fmt(m.at), mine: !!m.w })), 'Belum ada chat.', true);
+    if (ctx.modal === 'pause' && !this.modal) ctx.modal = null;
+  }
+
+  private addChat(m: ChatMsg): void {
+    if (!chatOverlay()) return;
     const s = this.s;
-    const str = m.sys ? `* ${m.text}` : `${m.name}: ${m.text}`;
-    const t = text(this, this.area.x, 0, str, s, {
+    const t = text(this, this.area.x, 0, this.chatLine(m), s, {
       size: 0.8,
-      color: m.sys ? '#cfe8c0' : '#ffffff',
+      color: m.w ? '#ffb0e0' : '#ffffff',
       wrap: Math.min(this.area.w * 0.6, 160 * s),
     }).setDepth(150);
     this.chatLines.push({ t, until: this.time.now + 12000 });
     while (this.chatLines.length > 5) this.chatLines.shift()!.t.destroy();
     this.layoutChat();
-    if (!m.sys) ctx.audio.play('click');
+    ctx.audio.play('click');
   }
 
   private layoutChat(): void {

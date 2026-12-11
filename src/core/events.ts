@@ -41,6 +41,7 @@ export const EV = {
   REQUEST_SLEEP: 'request-sleep', // UI -> Farm setelah konfirmasi tidur
   QUIT_TO_MENU: 'quit-to-menu',
   OPEN_PAUSE: 'open-pause',
+  OPEN_CHAT: 'open-chat', // (pid penerima bisikan | null)
   ANIMALS_CHANGED: 'animals-changed',
   // ---- mode online (dikirim oleh net/NetSession) ----
   NET_PLAYER_JOIN: 'net-player-join', // (RemoteInfo)
@@ -52,7 +53,9 @@ export const EV = {
   NET_WELCOME: 'net-welcome', // keadaan penuh diterima (awal / setelah reconnect)
   NET_NEWDAY: 'net-newday', // (pos, summary)
   NET_SLEEPERS: 'net-sleepers', // (asleep, total)
-  NET_CHAT: 'net-chat', // ({name?, text, sys?})
+  NET_CHAT: 'net-chat', // (ChatMsg) chat / bisikan
+  NET_NOTE: 'net-note', // (NoteMsg) notifikasi non-chat
+  NET_EMOTE: 'net-emote', // (sid, emoteId)
   NET_STATUS: 'net-status', // ('drop' | 'ok' | 'lost', pesan?)
   NET_WILD: 'net-wild', // batu urat / tanaman liar berubah
   FISH_GAME: 'fish-game', // (Minigame | null) tampilkan/sembunyikan minigame memancing

@@ -35,10 +35,36 @@ export interface NetLike {
   readonly playerCount: number;
   /** true saat koneksi putus dan sedang mencoba menyambung lagi. */
   readonly down: boolean;
+  /** Id publik diri sendiri, pemain yang diblokir (server) dan dibisukan (sesi ini saja). */
+  readonly pid: string;
+  readonly blocked: string[];
+  readonly muted: Set<string>;
+  /** Riwayat chat & log notifikasi (non-chat) sesi ini, terbaru di akhir. */
+  readonly history: ChatMsg[];
+  readonly notes: NoteMsg[];
+  /** Kirim chat ke semua, atau bisikan kalau `to` = id publik pemain. */
+  chat(text: string, to?: string | null): void;
+  emote(id: string): void;
+}
+
+export interface ChatMsg {
+  sid?: string;
+  pid?: string;
+  name?: string;
+  text: string;
+  /** Bisikan: penerimanya. */
+  w?: { pid: string; name: string };
+  at?: number;
+}
+
+export interface NoteMsg {
+  text: string;
+  at: number;
 }
 
 export interface RemoteInfo {
   sid: string;
+  pid: string;
   name: string;
   skin: number;
   x: number;

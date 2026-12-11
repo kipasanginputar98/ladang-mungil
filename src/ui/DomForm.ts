@@ -33,9 +33,14 @@ const CSS = `
 .lm-row{display:flex;gap:8px;margin-top:12px}
 .lm-row button{flex:1;font:bold 15px monospace;padding:9px;background:#4f8fd6;color:#fff;border:2px solid #120c1a;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25);cursor:pointer}
 .lm-row button.alt{background:#5a4a7a}
-.lm-chat{position:fixed;left:8px;right:8px;bottom:8px;z-index:50;display:flex;gap:6px;font:bold 16px monospace;padding-bottom:env(safe-area-inset-bottom)}
+.lm-chat{position:fixed;left:8px;right:8px;bottom:8px;z-index:50;display:flex;flex-direction:column;gap:6px;font:bold 16px monospace;padding:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom));background:#2a1f3dee;border:2px solid #f2e6c9;max-width:560px;margin:0 auto}
+.lm-chat .ln{display:flex;gap:6px}
 .lm-chat input{flex:1;font:bold 16px monospace;padding:8px;background:#120c1aee;color:#fff;border:2px solid #f7c948;outline:none;border-radius:0;min-width:0}
-.lm-chat button{font:bold 15px monospace;padding:8px 12px;background:#4f8fd6;color:#fff;border:2px solid #120c1a}
+.lm-chat select{font:bold 14px monospace;padding:6px;background:#120c1a;color:#fff;border:2px solid #6b5a8a;border-radius:0;max-width:38%}
+.lm-chat button{font:bold 15px monospace;padding:8px 12px;background:#4f8fd6;color:#fff;border:2px solid #120c1a;cursor:pointer}
+.lm-chat button.alt{background:#5a4a7a;flex:1}
+.lm-chat .emo{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.lm-chat .emo button{padding:0;min-height:44px;font-size:24px;background:#3d2f57;line-height:44px}
 `;
 
 function ensureCss(): void {
@@ -162,11 +167,59 @@ export function domForm(
 }
 
 /** Kolom chat di bawah layar. Enter = kirim, Esc / kosong = tutup. */
-export function chatInput(onSend: (text: string) => void, onClose: () => void): void {
+export interface ChatTarget {
+  pid: string;
+  name: string;
+}
+
+export interface ChatOpts {
+  targets: ChatTarget[];
+  /** Penerima bisikan yang dipilih di awal (null = semua). */
+  to?: string | null;
+  emotes: { id: string; emoji: string; label: string }[];
+  onSend: (text: string, to: string | null) => void;
+  onEmote: (id: string) => void;
+  onHistory: () => void;
+  onClose: () => void;
+  /** HP: jangan langsung munculkan keyboard (mungkin cuma mau emote). */
+  autofocus: boolean;
+}
+
+/** Bilah chat: emote cepat (tombol besar), pilih penerima (semua / bisik), riwayat. */
+export function chatInput(o: ChatOpts): void {
   ensureCss();
   if (open) return;
   const wrap = document.createElement('form');
   wrap.className = 'lm-chat';
+  const emo = document.createElement('div');
+  emo.className = 'emo';
+  for (const e of o.emotes) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = e.emoji;
+    b.title = e.label;
+    b.setAttribute('aria-label', e.label);
+    b.onclick = () => {
+      o.onEmote(e.id);
+      close();
+    };
+    emo.appendChild(b);
+  }
+  const ln = document.createElement('div');
+  ln.className = 'ln';
+  const sel = document.createElement('select');
+  sel.setAttribute('aria-label', 'Kirim ke');
+  const all = document.createElement('option');
+  all.value = '';
+  all.textContent = 'Semua';
+  sel.appendChild(all);
+  for (const t of o.targets) {
+    const op = document.createElement('option');
+    op.value = t.pid;
+    op.textContent = `Bisik: ${t.name}`;
+    sel.appendChild(op);
+  }
+  sel.value = o.to && o.targets.some((t) => t.pid === o.to) ? o.to : '';
   const inp = document.createElement('input');
   inp.maxLength = 120;
   inp.placeholder = 'Tulis pesan...';
@@ -175,16 +228,33 @@ export function chatInput(onSend: (text: string) => void, onClose: () => void): 
   const btn = document.createElement('button');
   btn.type = 'submit';
   btn.textContent = 'Kirim';
-  wrap.append(inp, btn);
+  ln.append(sel, inp, btn);
+  const ln2 = document.createElement('div');
+  ln2.className = 'ln';
+  const hist = document.createElement('button');
+  hist.type = 'button';
+  hist.className = 'alt';
+  hist.textContent = 'Riwayat';
+  const cls = document.createElement('button');
+  cls.type = 'button';
+  cls.className = 'alt';
+  cls.textContent = 'Tutup';
+  ln2.append(hist, cls);
+  wrap.append(emo, ln, ln2);
   const close = () => {
     wrap.remove();
     if (open === wrap) open = null;
-    onClose();
+    o.onClose();
   };
+  hist.onclick = () => {
+    close();
+    o.onHistory();
+  };
+  cls.onclick = close;
   wrap.onsubmit = (e) => {
     e.preventDefault();
     const t = inp.value.trim();
-    if (t) onSend(t);
+    if (t) o.onSend(t, sel.value || null);
     close();
   };
   wrap.addEventListener('keydown', (e) => {
@@ -194,11 +264,11 @@ export function chatInput(onSend: (text: string) => void, onClose: () => void): 
   isolate(wrap);
   document.body.appendChild(wrap);
   open = wrap;
-  inp.focus();
+  if (o.autofocus) inp.focus();
 }
 
 /** Daftar teks hanya-baca (catatan kejadian). */
-export function domList(title: string, rows: { text: string; sub?: string; mine?: boolean }[]): Promise<void> {
+export function domList(title: string, rows: { text: string; sub?: string; mine?: boolean }[], empty = 'Belum ada kejadian.', scrollEnd = false): Promise<void> {
   ensureCss();
   open?.remove();
   return new Promise((resolve) => {
@@ -210,7 +280,7 @@ export function domList(title: string, rows: { text: string; sub?: string; mine?
     h.textContent = title;
     const list = document.createElement('div');
     list.className = 'lm-log';
-    if (!rows.length) list.textContent = 'Belum ada kejadian.';
+    if (!rows.length) list.textContent = empty;
     for (const r of rows) {
       const d = document.createElement('div');
       if (r.mine) d.className = 'me';
@@ -242,6 +312,7 @@ export function domList(title: string, rows: { text: string; sub?: string; mine?
     isolate(ov);
     document.body.appendChild(ov);
     open = ov;
+    if (scrollEnd) list.scrollTop = list.scrollHeight;
     setTimeout(() => ok.focus(), 30);
   });
 }

@@ -15,6 +15,7 @@ import { aquaPut, aquaTake, chestPut, chestTake, has, house, pickFurniture, plac
 import { cook } from '../../src/systems/CookingSystem';
 import { castLine, equipTackle, hookFish, reelFish, upgradeRod, type FishSession } from '../../src/systems/FishingSystem';
 import { DialogRunner } from '../../src/systems/DialogSystem';
+import { CHAT, EMOTE_IDS, RepeatGuard } from '../../src/systems/ChatFilter';
 import { sanitizeChat, sanitizeCode, sanitizeName, sanitizePlayerId, sanitizeRoomName } from './sanitize';
 import { RateLimiter } from './rateLimit';
 import { loadWorld, saveWorld } from './storage';
@@ -33,6 +34,7 @@ import {
   newPlayer,
   newWorld,
   privateData,
+  pubId,
   publicWorld,
   view,
   writeBack,
@@ -68,6 +70,9 @@ interface Live {
   seenAt: number;
   /** Sesi memancing yang sedang berjalan (ikan & waktu gigit rahasia server). */
   fish?: FishSession;
+  /** Id publik (hash token) dan penjaga spam chat. */
+  pid: string;
+  repeat: RepeatGuard;
 }
 
 const PLAYER_SPEED = BALANCE.playerSpeed;
@@ -88,6 +93,7 @@ export class FarmRoom extends Room {
     mine: { perSec: 6, burst: 6 },
     fish: { perSec: 4, burst: 6 },
     house: { perSec: 6, burst: 10 },
+    emote: { perSec: 1, burst: 4 },
   });
   /** Pemain yang dikeluarkan pemilik: id -> boleh masuk lagi setelah waktu ini. */
   private kicked = new Map<string, number>();
@@ -133,6 +139,8 @@ export class FarmRoom extends Room {
     this.onMessage('choose', (c, m) => this.onChoose(c, m));
     this.onMessage('sleep', (c, m) => this.onSleep(c, m));
     this.onMessage('chat', (c, m) => this.onChat(c, m));
+    this.onMessage('emote', (c, m) => this.onEmote(c, m));
+    this.onMessage('block', (c, m) => this.onBlock(c, m));
     this.onMessage('mod', (c, m) => this.onMod(c, m));
     this.onMessage('log', (c, m) => this.onLog(c, m));
     this.onMessage('fish', (c, m) => this.onFish(c, m));
@@ -179,9 +187,9 @@ export class FarmRoom extends Room {
     p.name = a.name;
     const seenAt = p.lastSeen;
     p.lastSeen = Date.now();
-    this.live.set(client.sessionId, { client, p, lastMoveAt: Date.now(), asleep: false, away: false, dialog: null, seenAt });
+    this.live.set(client.sessionId, { client, p, lastMoveAt: Date.now(), asleep: false, away: false, dialog: null, seenAt, pid: pubId(p.id), repeat: new RepeatGuard() });
     // 'welcome' dikirim saat client mengirim 'hello' (setelah handler pesannya siap)
-    this.broadcast('pjoin', { sid: client.sessionId, name: p.name, skin: p.skin, x: p.x, y: p.y, f: p.facing }, { except: client });
+    this.broadcast('pjoin', { sid: client.sessionId, pid: pubId(p.id), name: p.name, skin: p.skin, x: p.x, y: p.y, f: p.facing }, { except: client });
     this.sys(`${p.name} bergabung.`);
     this.updateMeta();
     this.dirty = true;
@@ -204,7 +212,7 @@ export class FarmRoom extends Room {
       pos: { x: p.x, y: p.y, f: p.facing },
       players: [...this.live.entries()]
         .filter(([sid]) => sid !== client.sessionId)
-        .map(([sid, o]) => ({ sid, name: o.p.name, skin: o.p.skin, x: o.p.x, y: o.p.y, f: o.p.facing })),
+        .map(([sid, o]) => ({ sid, pid: o.pid, name: o.p.name, skin: o.p.skin, x: o.p.x, y: o.p.y, f: o.p.facing })),
       // kejadian yang melibatkan pemain ini selama dia offline
       notices: this.world.log.filter((e) => e.at > l.seenAt && e.ids.includes(p.id)).map((e) => e.text),
     });
@@ -283,8 +291,17 @@ export class FarmRoom extends Room {
     if (o.exclusiveMin !== undefined && Number.isFinite(ex)) st.exclusiveMin = Math.max(0, Math.min(60, Math.round(ex)));
   }
 
+  /** Pemberitahuan non-chat (pengumuman room, tangkapan langka, dll): masuk log notifikasi, bukan chat. */
   private sys(text: string) {
-    this.broadcast('chat', { sys: true, text });
+    this.broadcast('note', { text, at: Date.now() });
+  }
+
+  /** Kirim ke semua pemain kecuali yang memblokir pengirim. */
+  private deliver(type: string, msg: unknown, fromPid: string) {
+    for (const o of this.live.values()) {
+      if (o.away || o.p.blocked?.includes(fromPid)) continue;
+      o.client.send(type, msg);
+    }
   }
 
   private ok(client: Client, type: string): Live | null {
@@ -798,7 +815,7 @@ export class FarmRoom extends Room {
     const on = !!m?.on;
     if (on) {
       const f = this.feetTile(l.p);
-      if (!nearHouse(l.p.region, f.x, f.y)) return c.send('chat', { sys: true, text: 'Tidur hanya di rumahmu sendiri.' });
+      if (!nearHouse(l.p.region, f.x, f.y)) return c.send('note', { text: 'Tidur hanya di rumahmu sendiri.', at: Date.now() });
     }
     l.asleep = on;
     this.checkAllAsleep();
@@ -816,7 +833,8 @@ export class FarmRoom extends Room {
       return c.send('res', {
         rid: m.rid,
         err: null,
-        players: Object.values(this.world.players).map((p) => ({ id: p.id, name: p.name, region: p.region, online: online.has(p.id), lastSeen: p.lastSeen })),
+        // id publik saja: token asli adalah kode pemulihan pemain dan tidak boleh bocor ke pemilik room
+        players: Object.values(this.world.players).map((p) => ({ id: pubId(p.id), name: p.name, region: p.region, online: online.has(p.id), lastSeen: p.lastSeen })),
         settings: this.world.settings,
       });
     }
@@ -828,8 +846,7 @@ export class FarmRoom extends Room {
       return reply(null);
     }
     if (!this.world.isPrivate) return reply('Fitur ini hanya untuk room privat.');
-    const pid = sanitizePlayerId(m?.pid);
-    const target = pid ? this.world.players[pid] : undefined;
+    const target = typeof m?.pid === 'string' ? Object.values(this.world.players).find((p) => pubId(p.id) === m.pid) : undefined;
     switch (m?.op) {
       case 'kick':
       case 'remove': {
@@ -868,11 +885,49 @@ export class FarmRoom extends Room {
     }
   }
 
-  private onChat(c: Client, m: { text?: string }) {
+  private onChat(c: Client, m: { text?: string; to?: string }) {
     const l = this.ok(c, 'chat');
     if (!l) return;
     const text = sanitizeChat(m?.text);
     if (!text) return;
-    this.broadcast('chat', { sid: c.sessionId, name: l.p.name, text });
+    const note = (t: string) => c.send('note', { text: t, at: Date.now() });
+    if (!l.repeat.allow(text)) return note('Jangan kirim pesan yang sama berulang-ulang.');
+    if (typeof m?.to === 'string' && m.to) {
+      // bisikan: hanya pengirim dan penerima yang melihat
+      const to = [...this.live.values()].find((o) => !o.away && o.pid === m.to);
+      if (!to || to === l) return note('Pemain itu tidak ada di room.');
+      if (to.p.blocked?.includes(l.pid)) return note(`${to.p.name} tidak menerima bisikan darimu.`);
+      if (l.p.blocked?.includes(to.pid)) return note(`Buka blokir ${to.p.name} dulu untuk berbisik.`);
+      const msg = { sid: c.sessionId, pid: l.pid, name: l.p.name, text, w: { pid: to.pid, name: to.p.name } };
+      to.client.send('chat', msg);
+      c.send('chat', msg);
+      return;
+    }
+    this.deliver('chat', { sid: c.sessionId, pid: l.pid, name: l.p.name, text }, l.pid);
   }
+
+  private onEmote(c: Client, m: { e?: string }) {
+    const l = this.ok(c, 'emote');
+    if (!l || typeof m?.e !== 'string' || !EMOTE_IDS.has(m.e)) return;
+    this.deliver('emote', { sid: c.sessionId, pid: l.pid, e: m.e }, l.pid);
+  }
+
+  /** Blokir / buka blokir pemain (disimpan di data pemain). */
+  private onBlock(c: Client, m: { pid?: string; on?: boolean; rid?: number }) {
+    const reply = (err: string | null) => c.send('res', { rid: m?.rid, err });
+    const l = this.ok(c, 'mod');
+    if (!l) return reply('Terlalu cepat.');
+    const pid = typeof m?.pid === 'string' && /^[0-9a-f]{12}$/.test(m.pid) ? m.pid : null;
+    if (!pid || pid === l.pid) return reply('Pemain tidak valid.');
+    const list = (l.p.blocked ??= []).filter((x) => x !== pid);
+    if (m.on) {
+      if (list.length >= CHAT.maxBlocked) return reply(`Maksimal ${CHAT.maxBlocked} pemain diblokir.`);
+      list.push(pid);
+    }
+    l.p.blocked = list;
+    this.dirty = true;
+    this.sendMe(l);
+    reply(null);
+  }
+
 }

@@ -1,0 +1,23 @@
+{
+  "maxLen": 120,
+  "historySize": 100,
+  "bubbleMs": 5000,
+  "repeatLimit": 3,
+  "repeatWindowMs": 30000,
+  "maxBlocked": 50,
+  "emotes": [
+    { "id": "halo", "emoji": "👋", "label": "Halo" },
+    { "id": "senang", "emoji": "😄", "label": "Senang" },
+    { "id": "tawa", "emoji": "😂", "label": "Tertawa" },
+    { "id": "sedih", "emoji": "😢", "label": "Sedih" },
+    { "id": "suka", "emoji": "❤️", "label": "Suka" },
+    { "id": "oke", "emoji": "👍", "label": "Oke" },
+    { "id": "marah", "emoji": "😠", "label": "Marah" },
+    { "id": "tanya", "emoji": "❓", "label": "Bingung" }
+  ],
+  "badWords": [
+    "anjing", "anjeng", "bangsat", "babi", "kontol", "memek", "ngentot", "entot", "goblok", "goblog", "tolol", "bajingan",
+    "jancok", "jancuk", "asu", "kampret", "bego", "idiot", "pepek", "titit", "peler", "lonte", "pelacur",
+    "fuck", "shit", "bitch", "cunt", "dick", "asshole", "bastard", "nigger", "nigga", "slut", "whore"
+  ]
+}

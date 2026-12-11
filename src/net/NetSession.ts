@@ -2,7 +2,8 @@
 // Server yang memegang keadaan sebenarnya. Client hanya mengirim aksi, menampilkan prediksi,
 // lalu menyamakan ctx.state dengan data dari server.
 import { Client, type Room } from '@colyseus/sdk';
-import { ctx, type NetLike, type PublicHouse, type RemoteInfo } from '../core/ctx';
+import { ctx, type ChatMsg, type NetLike, type NoteMsg, type PublicHouse, type RemoteInfo } from '../core/ctx';
+import { CHAT } from '../systems/ChatFilter';
 import { bus, EV } from '../core/events';
 import type { AnimalState, FishingState, HouseState, WoodState, ForageState, GameState, MineState, PenState, Plot, Slot } from '../core/state';
 import type { DaySummary } from '../systems/DaySystem';
@@ -61,6 +62,8 @@ interface MeMsg {
   house: HouseState;
   woods?: WoodState;
   dailySold?: { day: string; counts: Record<string, number> };
+  blocked?: string[];
+  pid?: string;
 }
 
 export interface Pos {
@@ -151,6 +154,11 @@ export class NetSession implements NetLike {
   houses: Record<string, PublicHouse> = {};
   settings: RoomSettings = { allowSteal: false, exclusiveMin: 10 };
   others: RemoteInfo[] = [];
+  pid = '';
+  blocked: string[] = [];
+  muted = new Set<string>();
+  history: ChatMsg[] = [];
+  notes: NoteMsg[] = [];
   playerCount = 1;
   down = false;
   /** Posisi awal dari server (dipakai FarmScene saat dibuat). */
@@ -276,7 +284,24 @@ export class NetSession implements NetLike {
     s.woods = me.woods;
     s.maxEnergy = me.maxEnergy;
     s.dailySold = me.dailySold;
+    this.blocked = me.blocked ?? [];
+    if (me.pid) this.pid = me.pid;
     bus.emit(EV.NET_WILD);
+  }
+
+  chat(text: string, to: string | null = null): void {
+    this.send('chat', to ? { text, to } : { text });
+  }
+
+  emote(id: string): void {
+    this.send('emote', { e: id });
+  }
+
+  private addNote(text: string, at = Date.now()): void {
+    const n = { text, at };
+    this.notes.push(n);
+    if (this.notes.length > CHAT.historySize) this.notes.shift();
+    bus.emit(EV.NET_NOTE, n);
   }
 
   /** Permintaan yang menunggu jawaban 'res' dari server (menu pemilik room). */
@@ -339,8 +364,8 @@ export class NetSession implements NetLike {
       const notes = m.notices ?? [];
       if (notes.length)
         setTimeout(() => {
-          bus.emit(EV.NET_CHAT, { sys: true, text: `Saat kamu pergi (${notes.length} kejadian):` });
-          notes.slice(-5).forEach((t) => bus.emit(EV.NET_CHAT, { sys: true, text: t }));
+          this.addNote(`Saat kamu pergi (${notes.length} kejadian):`);
+          notes.slice(-5).forEach((t) => this.addNote(t));
         }, 1500);
       if (this.readyResolve) {
         this.readyResolve();
@@ -414,8 +439,8 @@ export class NetSession implements NetLike {
     });
     r.onMessage('notice', (m: { text: string }) => {
       ctx.audio.play('error');
+      this.notes.push({ text: m.text, at: Date.now() });
       bus.emit(EV.TOAST, m.text);
-      bus.emit(EV.NET_CHAT, { sys: true, text: m.text });
     });
     r.onMessage('settings', (m: RoomSettings) => {
       this.settings = m;
@@ -459,7 +484,17 @@ export class NetSession implements NetLike {
       bus.emit(EV.NET_NEWDAY, m.pos, m.sum);
     });
     r.onMessage('sleepers', (m: { asleep: number; total: number }) => bus.emit(EV.NET_SLEEPERS, m.asleep, m.total));
-    r.onMessage('chat', (m: { sid?: string; name?: string; text: string; sys?: boolean }) => bus.emit(EV.NET_CHAT, m));
+    r.onMessage('chat', (m: ChatMsg) => {
+      if (m.pid && this.muted.has(m.pid)) return;
+      m.at = Date.now();
+      this.history.push(m);
+      if (this.history.length > CHAT.historySize) this.history.shift();
+      bus.emit(EV.NET_CHAT, m);
+    });
+    r.onMessage('note', (m: NoteMsg) => this.addNote(String(m.text ?? ''), m.at));
+    r.onMessage('emote', (m: { sid: string; pid: string; e: string }) => {
+      if (!this.muted.has(m.pid)) bus.emit(EV.NET_EMOTE, m.sid, m.e);
+    });
     r.onMessage('res', (m: { rid?: number; err: string | null }) => {
       const waiting = m.rid !== undefined ? this.requests.get(m.rid) : undefined;
       if (waiting) {

@@ -1,5 +1,6 @@
 // Data dunia room (ladang, waktu, pengaturan) + data per pemain (kavling, kandang, tas, uang),
 // dan jembatan ke logika game client (GameState "pandangan pemain").
+import { sha256Hex } from '../../src/systems/sha256';
 import { BALANCE, REGIONS, SEASONS } from '../../src/data';
 import { newFishing, newGameState, newHouse, type FishingState, type HouseState, type Placed, type WoodState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing } from '../../src/core/state';
 import { refreshMine } from '../../src/systems/MiningSystem';
@@ -66,6 +67,13 @@ export interface PlayerData {
   dailySold?: { day: string; counts: Record<string, number> };
   house: HouseState;
   woods?: WoodState;
+  /** Id publik pemain yang diblokir (chat, bisikan, emote tidak sampai). */
+  blocked?: string[];
+}
+
+/** Id publik pemain: hash dari token rahasia. Token = kode pemulihan, jadi JANGAN pernah dikirim ke pemain lain. */
+export function pubId(id: string): string {
+  return sha256Hex('lm-pub:' + id).slice(0, 12);
 }
 
 export interface LogEntry {
@@ -358,6 +366,8 @@ export function privateData(p: PlayerData) {
     dailySold: p.dailySold,
     house: p.house,
     woods: p.woods,
+    blocked: p.blocked ?? [],
+    pid: pubId(p.id),
   };
 }
 

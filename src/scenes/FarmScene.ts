@@ -14,6 +14,9 @@ import { Player } from '../entities/Player';
 import { Npc } from '../entities/Npc';
 import { Animal } from '../entities/Animal';
 import { RemotePlayer } from '../entities/RemotePlayer';
+import { Bubbles } from '../entities/Bubbles';
+import { CHAT } from '../systems/ChatFilter';
+import type { ChatMsg } from '../core/ctx';
 import { skinPrefix } from '../art/generate';
 import type { RemoteInfo } from '../core/ctx';
 import type { Facing } from '../core/state';
@@ -50,6 +53,7 @@ export class FarmScene extends Phaser.Scene {
   private cleanup: (() => void)[] = [];
   // ---- online ----
   private remotes = new Map<string, RemotePlayer>();
+  private bubbles!: Bubbles;
   private sendAcc = 0;
   private lastSent = { x: 0, y: 0, f: '' };
 
@@ -239,10 +243,21 @@ export class FarmScene extends Phaser.Scene {
     on(EV.MODAL_CLOSED, () => (this.npc.talking = false));
     on(EV.ANIMALS_CHANGED, () => this.syncAnimals());
     on(EV.NET_HOUSES, () => this.syncHouses());
+    this.bubbles = new Bubbles(this);
     if (net) {
+      // gelembung di atas kepala (bisikan tidak ditampilkan supaya tetap rahasia)
+      const who = (sid: string) => () => (sid === ctx.net?.sid ? this.player : this.remotes.get(sid) ?? null);
+      on(EV.NET_CHAT, (m: ChatMsg) => {
+        if (m.sid && !m.w) this.bubbles.say(m.sid, m.text, who(m.sid));
+      });
+      on(EV.NET_EMOTE, (sid: string, e: string) => {
+        const em = CHAT.emotes.find((x) => x.id === e);
+        if (em) this.bubbles.say(sid, em.emoji, who(sid), true);
+      });
       net.others.forEach((o) => this.addRemote(o));
       on(EV.NET_PLAYER_JOIN, (o: RemoteInfo) => this.addRemote(o));
       on(EV.NET_PLAYER_LEAVE, (sid: string) => {
+        this.bubbles.remove(sid);
         this.fishing.removeRemote(sid);
         this.remotes.get(sid)?.destroy();
         this.remotes.delete(sid);
@@ -992,6 +1007,7 @@ export class FarmScene extends Phaser.Scene {
 
   // ---------- loop ----------
   update(time: number, delta: number): void {
+    this.bubbles.update();
     const s = ctx.state;
     const inp = ctx.input;
     const frozen = !!ctx.modal || ctx.busy || !!ctx.net?.down;
