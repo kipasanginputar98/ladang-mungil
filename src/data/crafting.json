@@ -1,0 +1,57 @@
+{
+  "_doc": "Bagian 5: mesin pengolah, meja kerja, batangan logam, efek masakan. Harga olahan ~1.2x bahan supaya ada untung tapi tidak bisa dieksploitasi; barang olahan mahal punya batas jual harian.",
+  "maxPerMachine": 2,
+  "artisan": [
+    { "id": "art_tepung", "name": "Tepung Jagung", "price": 145, "cap": 0 },
+    { "id": "art_keju", "name": "Keju", "price": 160, "cap": 0 },
+    { "id": "art_mayones", "name": "Mayones", "price": 62, "cap": 0 },
+    { "id": "art_kain", "name": "Kain Wol", "price": 365, "cap": 6 }
+  ],
+  "bars": [
+    { "id": "bar_copper", "name": "Batangan Tembaga" },
+    { "id": "bar_iron", "name": "Batangan Besi" },
+    { "id": "bar_gold", "name": "Batangan Emas" }
+  ],
+  "machines": [
+    { "id": "penggiling", "name": "Penggiling", "cost": { "wood": 40, "ore_stone": 20 }, "recipes": [{ "in": { "crop_jagung": 1 }, "out": "art_tepung", "minutes": 240 }] },
+    { "id": "pembuatkeju", "name": "Pembuat Keju", "cost": { "wood": 30, "ore_copper": 10 }, "recipes": [{ "in": { "susu": 1 }, "out": "art_keju", "minutes": 360 }] },
+    { "id": "mesinmayo", "name": "Mesin Mayones", "cost": { "wood": 30, "ore_copper": 5 }, "recipes": [{ "in": { "telur": 1 }, "out": "art_mayones", "minutes": 180 }] },
+    { "id": "alattenun", "name": "Alat Tenun", "cost": { "wood": 50, "ore_iron": 5 }, "recipes": [{ "in": { "wol": 1 }, "out": "art_kain", "minutes": 480 }] },
+    {
+      "id": "tungku",
+      "name": "Tungku Lebur",
+      "cost": { "ore_stone": 40, "ore_copper": 10 },
+      "recipes": [
+        { "in": { "ore_copper": 5, "wood": 2 }, "out": "bar_copper", "minutes": 120 },
+        { "in": { "ore_iron": 5, "wood": 2 }, "out": "bar_iron", "minutes": 180 },
+        { "in": { "ore_gold": 5, "wood": 2 }, "out": "bar_gold", "minutes": 240 }
+      ]
+    }
+  ],
+  "workbench": [
+    { "id": "umpan", "name": "5 Umpan Cacing", "out": "bait_cacing", "qty": 5, "need": { "wood": 2, "wild_any": 1 } },
+    { "id": "potbunga", "name": "Pot Bunga", "out": "furn_potbunga", "qty": 1, "need": { "ore_stone": 5, "wild_any": 2 } },
+    { "id": "pelampungberat", "name": "Pelampung Berat", "out": "bobber_berat", "qty": 1, "need": { "bar_copper": 1, "wood": 5 } }
+  ],
+  "buffs": {
+    "cepat": { "name": "Lincah", "desc": "Jalan 15% lebih cepat" },
+    "hemat": { "name": "Bertenaga", "desc": "Alat pakai 1 energi lebih sedikit" },
+    "hoki": { "name": "Beruntung", "desc": "Ikan langka lebih sering" }
+  },
+  "toolUpgrades": {
+    "hoe": [
+      { "lv": 2, "name": "Cangkul Tembaga", "price": 800, "bar": "bar_copper", "qty": 3, "energy": 1 },
+      { "lv": 3, "name": "Cangkul Besi", "price": 2000, "bar": "bar_iron", "qty": 3, "energy": 1 },
+      { "lv": 4, "name": "Cangkul Emas", "price": 5000, "bar": "bar_gold", "qty": 3, "energy": 0 }
+    ],
+    "can": [
+      { "lv": 2, "name": "Penyiram Tembaga", "price": 800, "bar": "bar_copper", "qty": 3, "capacity": 40 },
+      { "lv": 3, "name": "Penyiram Besi", "price": 2000, "bar": "bar_iron", "qty": 3, "capacity": 60 },
+      { "lv": 4, "name": "Penyiram Emas", "price": 5000, "bar": "bar_gold", "qty": 3, "capacity": 99, "energy": 0 }
+    ],
+    "axe": [
+      { "lv": 2, "name": "Kapak Tembaga", "price": 800, "bar": "bar_copper", "qty": 3, "power": 2 },
+      { "lv": 3, "name": "Kapak Besi", "price": 2000, "bar": "bar_iron", "qty": 3, "power": 3 }
+    ]
+  }
+}

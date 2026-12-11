@@ -25,11 +25,13 @@ import {
 } from '../systems/HouseSystem';
 import { canCook, cook, needText } from '../systems/CookingSystem';
 import { countItem } from '../systems/InventorySystem';
+import { CRAFT, MACHINE_BY_ID } from '../data';
+import { absMinute, buildMachine, collectMachine, craft, haveAll, machineReady, machines, needText as craftNeed, startMachine } from '../systems/CraftSystem';
 import { ListMenu, type ListItem } from './ListMenu';
 import type { Area, Modal } from './Modal';
 import { panel, text } from './widgets';
 
-type Page = 'main' | 'kitchen' | 'chest' | 'aqua' | 'deco' | 'upgrade';
+type Page = 'main' | 'kitchen' | 'chest' | 'aqua' | 'deco' | 'upgrade' | 'machines' | 'machine' | 'craft';
 
 export interface VisitData {
   name: string;
@@ -39,7 +41,7 @@ export interface VisitData {
 }
 
 const costText = (price: number, cost: Record<string, number> = {}) =>
-  [`${price}G`, ...Object.entries(cost).map(([id, n]) => `${n} ${ITEMS[id]?.name.replace('Bijih ', '') ?? id}`)].join(', ');
+  [...(price > 0 ? [`${price}G`] : []), ...Object.entries(cost).map(([id, n]) => `${n} ${ITEMS[id]?.name.replace('Bijih ', '') ?? id}`)].join(', ');
 
 export class HousePanel implements Modal {
   private container: Phaser.GameObjects.Container;
@@ -51,6 +53,7 @@ export class HousePanel implements Modal {
   private page: Page = 'main';
   private pageNo = 0;
   private menuRows = 6;
+  private machineK = 0;
   /** mode taruh furnitur: indeks tas yang dipilih */
   private placing: number | null = null;
   private cursor = { x: 0, y: 0 };
@@ -103,7 +106,7 @@ export class HousePanel implements Modal {
       return this.rebuild();
     }
     if (this.page === 'main' || this.visit) return this.onClose();
-    this.page = 'main';
+    this.page = this.page === 'machine' ? 'machines' : 'main';
     this.pageNo = 0;
     this.menu.index = 0;
     this.rebuild();
@@ -257,6 +260,8 @@ export class HousePanel implements Modal {
       items.push({ label: 'Dapur (masak)', enabled: has(st, 'dapur'), right: has(st, 'dapur') ? '' : 'Rumah Kayu', onSelect: () => this.go('kitchen') });
       items.push({ label: 'Peti penyimpanan', enabled: chestCap(st) > 0, right: chestCap(st) > 0 ? `${h.chest.filter(Boolean).length}/${chestCap(st)}` : 'Rumah Kayu', onSelect: () => this.go('chest') });
       items.push({ label: 'Akuarium', enabled: aquaCap(st) > 0, right: aquaCap(st) > 0 ? `${h.aquarium.length}/${aquaCap(st)}` : 'Rumah Batu', onSelect: () => this.go('aqua') });
+      items.push({ label: 'Mesin pengolah', right: `${machines(st).filter((m) => machineReady(st, m)).length || ''}`, onSelect: () => this.go('machines') });
+      items.push({ label: 'Meja kerja', onSelect: () => this.go('craft') });
       items.push({ label: 'Dekorasi', onSelect: () => this.go('deco') });
       items.push({ label: nextTier(st) ? `Upgrade ke ${nextTier(st)!.name}` : 'Rumah sudah paling besar', enabled: !!nextTier(st), onSelect: () => this.go('upgrade') });
       if (ctx.net) {
@@ -286,6 +291,42 @@ export class HousePanel implements Modal {
       const up = nextChestUpgrade(st);
       if (up) items.push({ label: `Perbesar peti +${up.slots}`, right: costText(up.price, up.cost), onSelect: () => void this.op({ op: 'chestUp' }, () => upgradeChest(st), 'Peti diperbesar.') });
       hint = `Peti ${h.chest.filter(Boolean).length}/${chestCap(st)} slot.`;
+    } else if (this.page === 'machines') {
+      const now = absMinute(st);
+      machines(st).forEach((m, k) => {
+        const def = MACHINE_BY_ID[m.id];
+        if (!def) return;
+        if (!m.out) items.push({ label: `${def.name}: kosong`, right: 'isi', onSelect: () => { this.machineK = k; this.go('machine'); } });
+        else if (machineReady(st, m)) items.push({ label: `${def.name}: ${ITEMS[m.out]?.name} siap`, icon: itemIcon(m.out), right: 'ambil', onSelect: () => void this.op({ op: 'mtake', k }, () => collectMachine(st, k), `+1 ${ITEMS[m.out!]?.name}`) });
+        else {
+          const left = m.readyAt - now;
+          items.push({ label: `${def.name}: ${ITEMS[m.out]?.name}`, icon: itemIcon(m.out), right: left >= 60 ? `${Math.ceil(left / 60)} jam` : `${left} mnt`, enabled: false, onSelect: () => {} });
+        }
+      });
+      for (const def of CRAFT.machines) {
+        const n = machines(st).filter((m) => m.id === def.id).length;
+        if (n >= CRAFT.maxPerMachine) continue;
+        items.push({ label: `Bangun ${def.name}`, right: costText(0, def.cost), enabled: haveAll(st, def.cost), onSelect: () => void this.op({ op: 'build', id: def.id }, () => buildMachine(st, def.id), `${def.name} siap dipakai.`) });
+      }
+      hint = 'Mesin bekerja sesuai jam game, juga saat kamu tidur. Barang olahan dijual lebih mahal dari bahannya.';
+    } else if (this.page === 'machine') {
+      const k = this.machineK;
+      const m = machines(st)[k];
+      const def = m ? MACHINE_BY_ID[m.id] : undefined;
+      def?.recipes.forEach((r, ri) =>
+        items.push({
+          label: ITEMS[r.out]?.name ?? r.out,
+          icon: itemIcon(r.out),
+          right: `${Math.round(r.minutes / 60)} jam`,
+          enabled: haveAll(st, r.in),
+          onSelect: () => void this.op({ op: 'mstart', k, r: ri }, () => startMachine(st, k, ri), `${def.name} mulai membuat ${ITEMS[r.out]?.name}.`).then(() => this.go('machines')),
+        }),
+      );
+      hint = def ? def.recipes.map((r) => `${ITEMS[r.out]?.name}: ${craftNeed(r.in)}`).join('; ') : '';
+    } else if (this.page === 'craft') {
+      for (const r of CRAFT.workbench)
+        items.push({ label: r.name, icon: itemIcon(r.out), enabled: haveAll(st, r.need), right: haveAll(st, r.need) ? 'buat' : '', onSelect: () => void this.op({ op: 'craft', id: r.id }, () => craft(st, r.id), `${r.name} jadi!`) });
+      hint = CRAFT.workbench.map((r) => `${r.name}: ${craftNeed(r.need)}`).join('; ');
     } else if (this.page === 'aqua') {
       const h = house(st);
       h.aquarium.forEach((id, k) => items.push({ label: `Ambil ${FISH_BY_ID[id]?.name}`, icon: `icon_fish_${id}`, onSelect: () => void this.op({ op: 'aquaTake', k }, () => aquaTake(st, k)) }));
@@ -341,11 +382,12 @@ export class HousePanel implements Modal {
 
   /** Disimpan saat panel dibuka ulang karena ukuran layar berubah. */
   snapshot(): unknown {
-    return { page: this.page, pageNo: this.pageNo, placing: this.placing, cursor: { ...this.cursor }, index: this.menu.index };
+    return { page: this.page, pageNo: this.pageNo, placing: this.placing, cursor: { ...this.cursor }, index: this.menu.index, machineK: this.machineK };
   }
 
   restore(v: unknown): void {
-    const o = v as { page: Page; pageNo: number; placing: number | null; cursor: { x: number; y: number }; index: number };
+    const o = v as { page: Page; pageNo: number; placing: number | null; cursor: { x: number; y: number }; index: number; machineK: number };
+    this.machineK = o.machineK ?? 0;
     this.page = o.page;
     this.pageNo = o.pageNo;
     this.placing = o.placing;

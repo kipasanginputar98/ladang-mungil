@@ -1,5 +1,6 @@
 // Toko benih dan kotak penjualan.
 import { CROPS, FISH_BY_ID, FISHING, ITEMS, type ItemDef } from '../data';
+import { CRAFT } from '../data';
 import type { GameState } from '../core/state';
 import { addItem, canFit, removeAt } from './InventorySystem';
 import { seasonId } from './TimeSystem';
@@ -29,6 +30,8 @@ export function dailyCap(id: string): number {
     const cap = f ? FISHING.dailySellCap[f.rarity] : undefined;
     if (cap !== undefined) return cap;
   }
+  const art = CRAFT.artisan.find((a) => a.id === id);
+  if (art?.cap) return art.cap;
   return Infinity;
 }
 
@@ -64,7 +67,7 @@ export function sellAt(s: GameState, index: number, qty = 1): number {
   return earned;
 }
 
-export const SHIPPABLE: ItemDef['kind'][] = ['crop', 'product', 'ore', 'forage', 'fish', 'junk'];
+export const SHIPPABLE: ItemDef['kind'][] = ['crop', 'product', 'ore', 'forage', 'fish', 'junk', 'artisan'];
 
 /** Masukkan satu tumpukan ke kotak penjualan (dibayar besok pagi). */
 export function ship(s: GameState, index: number): string {

@@ -1,6 +1,7 @@
 // Satu titik untuk "tekan aksi di petak (tx,ty)": dipakai mode offline (lokal) dan server online.
 // Hanya mengubah GameState dan mengembalikan hasil; efek visual/suara diurus FarmScene.
 import { ITEMS, MAP, REGIONS } from '../data';
+import { canCapacity, toolEnergy } from './CraftSystem';
 import type { GameState } from '../core/state';
 import { getPlot, harvest, isField, isRipe, plant, till, water } from './FarmSystem';
 import { removeAt, selectedSlot } from './InventorySystem';
@@ -150,7 +151,7 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
 
   if (MAP.ground[ty]?.[tx] === '~') {
     if (def?.id !== 'can') return { t: 'none' };
-    s.water = def.capacity ?? 20;
+    s.water = canCapacity(s, def.capacity ?? 20);
     return { t: 'refill' };
   }
 
@@ -175,7 +176,7 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
     return { t: 'harvest', tiles };
   }
 
-  if (def?.kind === 'forage') {
+  if (def?.kind === 'forage' || def?.kind === 'food') {
     const r = eatSelected(s);
     if (r) return r.ok ? { t: 'eat', item: r.item, msg: r.msg } : { t: 'fail', msg: r.msg };
   }
@@ -189,7 +190,7 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
     const p = getPlot(s, tx, ty);
     if (p && !p.crop?.withered) return p.crop ? { t: 'fail', msg: 'Ada tanaman di sini.' } : { t: 'none' };
     if (!isField(tx, ty)) return { t: 'fail', msg: 'Hanya tanah ladang yang bisa dicangkul.' };
-    if (!spend(s, def.energy)) return TIRED;
+    if (!spend(s, toolEnergy(s, 'hoe', def.energy))) return TIRED;
     const r = till(s, tx, ty);
     if (!r.ok) return r.msg ? { t: 'fail', msg: r.msg } : { t: 'none' };
     return { t: 'till', x: tx, y: ty, msg: r.msg };
@@ -199,7 +200,7 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
     const p = getPlot(s, tx, ty);
     if (!p) return isField(tx, ty) ? { t: 'fail', msg: 'Cangkul dulu tanahnya.' } : { t: 'none' };
     if (p.watered) return { t: 'none' };
-    if (!spend(s, def.energy)) return TIRED;
+    if (!spend(s, toolEnergy(s, 'can', def.energy))) return TIRED;
     const r = water(s, tx, ty);
     if (!r.ok) return { t: 'fail', msg: r.msg };
     return { t: 'water', x: tx, y: ty };
@@ -210,7 +211,7 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
     removeAt(s, s.selected, 1);
     return { t: 'plant', x: tx, y: ty };
   }
-  if (def.kind === 'crop' || def.kind === 'product') return { t: 'toast', msg: 'Jual di kotak kayu atau kios.' };
+  if (def.kind === 'crop' || def.kind === 'product' || def.kind === 'artisan') return { t: 'toast', msg: 'Jual di kotak kayu atau kios.' };
   if (def.kind === 'feed') return { t: 'toast', msg: 'Isi pakan ke palung di kandang.' };
   return { t: 'none' };
 }

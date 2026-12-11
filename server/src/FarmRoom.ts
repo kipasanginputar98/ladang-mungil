@@ -16,6 +16,7 @@ import { cook } from '../../src/systems/CookingSystem';
 import { castLine, equipTackle, hookFish, reelFish, upgradeRod, type FishSession } from '../../src/systems/FishingSystem';
 import { DialogRunner } from '../../src/systems/DialogSystem';
 import { CHAT, EMOTE_IDS, RepeatGuard } from '../../src/systems/ChatFilter';
+import { absMinute, buildMachine, collectMachine, craft, startMachine, upgradeTool } from '../../src/systems/CraftSystem';
 import { boatable, buyPost, buyVehicle, cartPut, cartTake, dismount, mount, paint, travel } from '../../src/systems/VehicleSystem';
 import { sanitizeChat, sanitizeCode, sanitizeName, sanitizePlayerId, sanitizeRoomName } from './sanitize';
 import { RateLimiter } from './rateLimit';
@@ -403,7 +404,8 @@ export class FarmRoom extends Room {
     const now = Date.now();
     const dt = Math.min(1000, now - l.lastMoveAt);
     const veh = l.p.vehicles?.riding ? VEHICLE_BY_ID[l.p.vehicles.riding] : undefined;
-    const maxDist = (PLAYER_SPEED * (veh?.speed ?? 1) * dt) / 1000 * 1.6 + 8;
+    const buffMul = (l.p.buffs?.cepat ?? 0) > absMinute(this.world) ? 1.15 : 1;
+    const maxDist = (PLAYER_SPEED * (veh?.speed ?? 1) * buffMul * dt) / 1000 * 1.6 + 8;
     const dist = Math.hypot(x - l.p.x, y - l.p.y);
     const tx = Math.floor(x / TILE);
     const ty = Math.floor((y - 3) / TILE);
@@ -508,6 +510,9 @@ export class FarmRoom extends Room {
     switch (m.op) {
       case 'buyVehicle':
         err = buyVehicle(v, id);
+        break;
+      case 'upgradeTool':
+        err = ['hoe', 'can', 'axe'].includes(id) ? upgradeTool(v, id) : 'Alat tidak dikenal.';
         break;
       case 'buy': {
         const def = ITEMS[id];
@@ -761,6 +766,18 @@ export class FarmRoom extends Room {
       case 'visit':
         house(v).visit = !!m.on;
         pub = true;
+        break;
+      case 'build':
+        err = buildMachine(v, String(m.id ?? ''));
+        break;
+      case 'mstart':
+        err = startMachine(v, int('k'), int('r'));
+        break;
+      case 'mtake':
+        err = collectMachine(v, int('k'));
+        break;
+      case 'craft':
+        err = craft(v, String(m.id ?? ''));
         break;
       default:
         err = 'Perintah tidak dikenal.';

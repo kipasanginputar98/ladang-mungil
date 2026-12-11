@@ -1,6 +1,7 @@
 // Memancing. Fungsi murni: dipakai client (offline) dan server (online, authoritative).
 // Alur: cast (server memilih ikan + waktu gigit) -> hook (cek waktu reaksi) -> reel (cek durasi minigame).
 import { FISH, FISH_BY_ID, FISHING, ITEMS, MAP, SEASONS, type BaitDef, type BobberDef, type FishDef, type RodDef, type ZoneId } from '../data';
+import { hasBuff } from './CraftSystem';
 import { newFishing, type FishingState, type GameState } from '../core/state';
 import { addItem, canFit, countItem, selectedSlot } from './InventorySystem';
 import { timeSlot, weatherOf } from './WeatherSystem';
@@ -72,7 +73,7 @@ export function weights(s: GameState, zone: ZoneId, bait: BaitDef | null): { f: 
   const baitRare = bait && (!bait.zones || bait.zones.includes(zone)) ? bait.rare : 1;
   return available(s, zone).map((f) => {
     let w = FISHING.rarityWeight[f.rarity];
-    if (f.rarity !== 'umum') w *= rod.rare * baitRare;
+    if (f.rarity !== 'umum') w *= rod.rare * baitRare * (hasBuff(s, 'hoki') ? 1.5 : 1);
     if (f.rarity === 'legenda' && bait?.legend) w *= bait.legend;
     return { f, w };
   });

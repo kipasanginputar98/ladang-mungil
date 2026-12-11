@@ -136,6 +136,19 @@ export interface GameState {
   vehicles?: VehicleState;
   /** Pos perjalanan cepat yang sudah dibeli. */
   posts?: string[];
+  /** Mesin pengolah milik pemain (bagian 5). */
+  machines?: MachineState[];
+  /** Efek masakan: id -> berlaku sampai menit absolut ini. */
+  buffs?: Record<string, number>;
+  /** Level alat yang bisa di-upgrade (cangkul, penyiram, kapak). Tidak ada = 1. */
+  toolLv?: Record<string, number>;
+}
+
+export interface MachineState {
+  id: string;
+  /** Hasil yang sedang dibuat & menit absolut selesai. */
+  out: string | null;
+  readyAt: number;
 }
 
 /** Kendaraan milik pemain. Tidak pernah diletakkan di dunia, jadi tidak bisa dicuri. */

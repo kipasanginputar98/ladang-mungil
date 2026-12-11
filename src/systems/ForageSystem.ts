@@ -1,6 +1,8 @@
 // Tanaman liar di luar ladang: muncul tiap pagi sesuai musim, maksimal beberapa per area.
 // Online: satu daftar untuk seluruh room (siapa cepat dia dapat), diatur server.
 import { FORAGE, ITEMS, MAP, type ForageDef } from '../data';
+import { addBuff } from './CraftSystem';
+import { CRAFT, RECIPES } from '../data';
 import type { ForageState, GameState } from '../core/state';
 import { addItem, canFit, removeAt, selectedSlot } from './InventorySystem';
 import { dayKeyOf, type Rand } from './MiningSystem';
@@ -62,9 +64,16 @@ export function eatSelected(s: GameState): ForageResult | null {
   const sl = selectedSlot(s);
   const def = sl ? ITEMS[sl.id] : null;
   if (!def?.eatEnergy) return null;
-  if (s.energy >= s.maxEnergy) return { ok: false, msg: 'Energimu masih penuh.' };
+  const hasBuffFood = def.id.startsWith('food_') && RECIPES.cooking.some((r) => `food_${r.id}` === def.id && r.buff);
+  if (s.energy >= s.maxEnergy && !hasBuffFood) return { ok: false, msg: 'Energimu masih penuh.' };
   removeAt(s, s.selected, 1);
   const before = s.energy;
   s.energy = Math.min(s.maxEnergy, s.energy + def.eatEnergy);
+  // masakan tertentu memberi efek sementara
+  const rec = def.id.startsWith('food_') ? RECIPES.cooking.find((r) => `food_${r.id}` === def.id) : undefined;
+  if (rec?.buff) {
+    addBuff(s, rec.buff.id, rec.buff.minutes);
+    return { ok: true, item: def.id, msg: `+${s.energy - before} energi, ${CRAFT.buffs[rec.buff.id].name}: ${CRAFT.buffs[rec.buff.id].desc.toLowerCase()}` };
+  }
   return { ok: true, item: def.id, msg: `+${s.energy - before} energi` };
 }

@@ -5,6 +5,8 @@ import { clockText, seasonName } from '../systems/TimeSystem';
 import { WEATHER_NAME, weatherOf } from '../systems/WeatherSystem';
 import { hex, P } from '../art/palette';
 import { panel, text } from './widgets';
+import { activeBuffs } from '../systems/CraftSystem';
+import { CRAFT } from '../data';
 
 export class Hud {
   readonly container: Phaser.GameObjects.Container;
@@ -12,6 +14,7 @@ export class Hud {
   private clock: Phaser.GameObjects.Text;
   private gold: Phaser.GameObjects.Text;
   private wx: Phaser.GameObjects.Text;
+  private buffs: Phaser.GameObjects.Text;
   private bar: Phaser.GameObjects.Graphics;
   private lastMinute = -1;
   readonly height: number;
@@ -32,7 +35,9 @@ export class Hud {
     this.gold = text(scene, 15 * s, 18 * s, '', s, { color: '#f7c948' }).setOrigin(0, 0.5);
     this.wx = text(scene, w - 5 * s, 18 * s, '', s, { size: 0.75, color: '#bfe0ff' }).setOrigin(1, 0.5);
     this.bar = scene.add.graphics();
-    this.container.add([this.dayText, this.clock, coin, this.gold, this.wx, this.bar]);
+    // efek masakan aktif, di kanan panel
+    this.buffs = text(scene, w + 3 * s, 3 * s, '', s, { size: 0.7, color: '#b8f0a0' });
+    this.container.add([this.dayText, this.clock, coin, this.gold, this.wx, this.bar, this.buffs]);
     this.refresh();
   }
 
@@ -51,6 +56,7 @@ export class Hud {
     const col = ratio > 0.5 ? hex(P.energy) : ratio > 0.2 ? 0xf2b134 : 0xe2483b;
     g.fillStyle(col, 1).fillRect(6 * s, 26 * s, Math.round((bw - 2 * s) * ratio), 4 * s);
     g.fillStyle(0xffffff, 0.35).fillRect(6 * s, 26 * s, Math.round((bw - 2 * s) * ratio), s);
+    this.buffs.setText(activeBuffs(st).map((b) => `${CRAFT.buffs[b.id].name} ${b.left >= 60 ? `${Math.ceil(b.left / 60)}j` : `${b.left}m`}`).join('\n'));
     this.lastMinute = st.minute;
   }
 

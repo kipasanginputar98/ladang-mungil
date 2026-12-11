@@ -1,11 +1,78 @@
 {
   "_doc": "Resep masakan (dapur, butuh Rumah Kayu). energy = energi saat dimakan. sell = harga jual (dihitung sedikit di atas harga bahan supaya tidak bisa dieksploitasi). buff = efek sementara (bagian 5).",
   "cooking": [
-    { "id": "ikanbakar", "name": "Ikan Bakar", "need": { "fish_any": 1 }, "energy": 35, "sell": 0 },
-    { "id": "sayurtumis", "name": "Tumis Sayur", "need": { "crop_any": 2 }, "energy": 30, "sell": 0 },
-    { "id": "salad", "name": "Salad Liar", "need": { "forage_any": 2 }, "energy": 25, "sell": 0 },
-    { "id": "telurdadar", "name": "Telur Dadar", "need": { "telur": 2 }, "energy": 40, "sell": 0 },
-    { "id": "supikan", "name": "Sup Ikan", "need": { "fish_any": 2, "crop_any": 1 }, "energy": 60, "sell": 0 },
-    { "id": "nasipadang", "name": "Bekal Petani", "need": { "telur": 1, "susu": 1, "crop_any": 2 }, "energy": 90, "sell": 0 }
+    {
+      "id": "ikanbakar",
+      "name": "Ikan Bakar",
+      "need": {
+        "fish_any": 1
+      },
+      "energy": 35,
+      "sell": 0,
+      "buff": {
+        "id": "hoki",
+        "minutes": 120
+      }
+    },
+    {
+      "id": "sayurtumis",
+      "name": "Tumis Sayur",
+      "need": {
+        "crop_any": 2
+      },
+      "energy": 30,
+      "sell": 0,
+      "buff": {
+        "id": "cepat",
+        "minutes": 240
+      }
+    },
+    {
+      "id": "salad",
+      "name": "Salad Liar",
+      "need": {
+        "forage_any": 2
+      },
+      "energy": 25,
+      "sell": 0
+    },
+    {
+      "id": "telurdadar",
+      "name": "Telur Dadar",
+      "need": {
+        "telur": 2
+      },
+      "energy": 40,
+      "sell": 0
+    },
+    {
+      "id": "supikan",
+      "name": "Sup Ikan",
+      "need": {
+        "fish_any": 2,
+        "crop_any": 1
+      },
+      "energy": 60,
+      "sell": 0,
+      "buff": {
+        "id": "hoki",
+        "minutes": 360
+      }
+    },
+    {
+      "id": "nasipadang",
+      "name": "Bekal Petani",
+      "need": {
+        "telur": 1,
+        "susu": 1,
+        "crop_any": 2
+      },
+      "energy": 90,
+      "sell": 0,
+      "buff": {
+        "id": "hemat",
+        "minutes": 360
+      }
+    }
   ]
 }

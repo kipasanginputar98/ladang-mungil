@@ -16,6 +16,7 @@ import { Animal } from '../entities/Animal';
 import { RemotePlayer } from '../entities/RemotePlayer';
 import { Bubbles } from '../entities/Bubbles';
 import { VehicleSprite } from '../entities/VehicleSprite';
+import { hasBuff } from '../systems/CraftSystem';
 import { blockedFor, dismount, isPost, mount, riding, speedMul, vehicles } from '../systems/VehicleSystem';
 import { CHAT } from '../systems/ChatFilter';
 import type { ChatMsg } from '../core/ctx';
@@ -877,7 +878,7 @@ export class FarmScene extends Phaser.Scene {
     const s = ctx.state;
     const v = riding(s);
     this.veh.set(v ? `${v.id}:${vehicles(s).owned[v.id]?.color ?? 0}` : null);
-    this.player.speedMul = speedMul(s);
+    this.player.speedMul = speedMul(s) * (hasBuff(s, 'cepat') ? 1.15 : 1);
     this.player.riding = !!v;
   }
 
@@ -1094,6 +1095,7 @@ export class FarmScene extends Phaser.Scene {
   update(time: number, delta: number): void {
     this.bubbles.update();
     const s = ctx.state;
+    this.player.speedMul = speedMul(s) * (hasBuff(s, 'cepat') ? 1.15 : 1);
     const inp = ctx.input;
     const frozen = !!ctx.modal || ctx.busy || !!ctx.net?.down;
     this.npc.tick(time, this.player.feet, frozen);

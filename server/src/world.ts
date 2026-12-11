@@ -2,7 +2,7 @@
 // dan jembatan ke logika game client (GameState "pandangan pemain").
 import { sha256Hex } from '../../src/systems/sha256';
 import { BALANCE, REGIONS, SEASONS } from '../../src/data';
-import { newFishing, newGameState, newHouse, type FishingState, type HouseState, type VehicleState, type Placed, type WoodState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing } from '../../src/core/state';
+import { newFishing, newGameState, newHouse, type FishingState, type HouseState, type VehicleState, type MachineState, type Placed, type WoodState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing } from '../../src/core/state';
 import { refreshMine } from '../../src/systems/MiningSystem';
 import { refreshWood } from '../../src/systems/WoodSystem';
 import { giveTool } from '../../src/systems/SaveSystem';
@@ -69,6 +69,9 @@ export interface PlayerData {
   woods?: WoodState;
   vehicles?: VehicleState;
   posts?: string[];
+  machines?: MachineState[];
+  buffs?: Record<string, number>;
+  toolLv?: Record<string, number>;
   /** Id publik pemain yang diblokir (chat, bisikan, emote tidak sampai). */
   blocked?: string[];
 }
@@ -320,6 +323,9 @@ export function view(w: WorldData, p: PlayerData): GameState {
     woods: p.woods,
     vehicles: p.vehicles,
     posts: p.posts ?? [],
+    machines: p.machines ?? [],
+    buffs: p.buffs ?? {},
+    toolLv: p.toolLv ?? {},
   };
 }
 
@@ -345,6 +351,9 @@ export function writeBack(v: GameState, w: WorldData, p: PlayerData): void {
   p.woods = v.woods;
   if (v.vehicles) p.vehicles = v.vehicles;
   p.posts = v.posts;
+  p.machines = v.machines;
+  p.buffs = v.buffs;
+  p.toolLv = v.toolLv;
   if (v.forage) w.forage = v.forage;
   w.plots = v.plots;
 }
@@ -375,6 +384,9 @@ export function privateData(p: PlayerData) {
     blocked: p.blocked ?? [],
     vehicles: p.vehicles,
     posts: p.posts ?? [],
+    machines: p.machines ?? [],
+    buffs: p.buffs ?? {},
+    toolLv: p.toolLv ?? {},
     pid: pubId(p.id),
   };
 }
@@ -499,6 +511,7 @@ export function endWorldDay(w: WorldData, fainted: Set<string>, lenient = false)
     p.y = door.y;
     p.facing = 'down';
     if (p.vehicles) p.vehicles.riding = null;
+    p.buffs = {};
   }
   ensureDaily(w);
   return {

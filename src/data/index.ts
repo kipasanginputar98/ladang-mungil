@@ -14,6 +14,7 @@ import houseJson from './house.json';
 import furnitureJson from './furniture.json';
 import recipesJson from './recipes.json';
 import vehiclesJson from './vehicles.json';
+import craftingJson from './crafting.json';
 
 export type SeasonId = 'semi' | 'panas' | 'gugur' | 'dingin';
 
@@ -35,7 +36,7 @@ export interface CropDef {
   art: CropArt;
 }
 
-export type ItemKind = 'tool' | 'seed' | 'crop' | 'product' | 'feed' | 'ore' | 'forage' | 'fish' | 'bait' | 'bobber' | 'junk' | 'material' | 'furniture' | 'food';
+export type ItemKind = 'tool' | 'seed' | 'crop' | 'product' | 'feed' | 'ore' | 'forage' | 'fish' | 'bait' | 'bobber' | 'junk' | 'material' | 'furniture' | 'food' | 'artisan';
 
 export interface ItemDef {
   id: string;
@@ -187,7 +188,40 @@ export interface RecipeDef {
   need: Record<string, number>;
   energy: number;
   sell: number;
+  buff?: { id: BuffId; minutes: number };
 }
+export type BuffId = 'cepat' | 'hemat' | 'hoki';
+export interface MachineRecipe {
+  in: Record<string, number>;
+  out: string;
+  minutes: number;
+}
+export interface MachineDef {
+  id: string;
+  name: string;
+  cost: Record<string, number>;
+  recipes: MachineRecipe[];
+}
+export interface ToolUpgrade {
+  lv: number;
+  name: string;
+  price: number;
+  bar: string;
+  qty: number;
+  energy?: number;
+  capacity?: number;
+  power?: number;
+}
+export const CRAFT = craftingJson as unknown as {
+  maxPerMachine: number;
+  artisan: { id: string; name: string; price: number; cap: number }[];
+  bars: { id: string; name: string }[];
+  machines: MachineDef[];
+  workbench: { id: string; name: string; out: string; qty: number; need: Record<string, number> }[];
+  buffs: Record<BuffId, { name: string; desc: string }>;
+  toolUpgrades: Record<string, ToolUpgrade[]>;
+};
+export const MACHINE_BY_ID: Record<string, MachineDef> = Object.fromEntries(CRAFT.machines.map((m) => [m.id, m]));
 export const RECIPES = recipesJson as unknown as { cooking: RecipeDef[] };
 
 export interface VehicleDef {
@@ -329,6 +363,10 @@ function buildItems(): Record<string, ItemDef> {
   for (const j of FISHING.junk) {
     db[`junk_${j.id}`] = { id: `junk_${j.id}`, name: j.name, desc: 'Tersangkut di kail.', kind: 'junk', stackable: true, sellPrice: j.price, buyPrice: 0, energy: 0 };
   }
+  for (const a of CRAFT.artisan)
+    db[a.id] = { id: a.id, name: a.name, desc: `Barang olahan mesin. Jual ${a.price}G.`, kind: 'artisan', stackable: true, sellPrice: a.price, buyPrice: 0, energy: 0 };
+  for (const b of CRAFT.bars)
+    db[b.id] = { id: b.id, name: b.name, desc: 'Hasil tungku lebur. Bahan upgrade alat dan kerajinan.', kind: 'material', stackable: true, sellPrice: 0, buyPrice: 0, energy: 0 };
   db.wood = { id: 'wood', name: 'Kayu', desc: 'Dari tunggul pohon (pakai kapak). Bahan rumah dan peti.', kind: 'material', stackable: true, sellPrice: 2, buyPrice: 0, energy: 0 };
   for (const f of FURNITURE) {
     const where = f.place === 'in' ? 'dalam rumah' : f.place === 'out' ? 'halaman' : 'rumah atau halaman';

@@ -5,7 +5,7 @@ import { Client, type Room } from '@colyseus/sdk';
 import { ctx, type ChatMsg, type NetLike, type NoteMsg, type PublicHouse, type RemoteInfo } from '../core/ctx';
 import { CHAT } from '../systems/ChatFilter';
 import { bus, EV } from '../core/events';
-import type { AnimalState, FishingState, HouseState, WoodState, ForageState, GameState, MineState, PenState, Plot, Slot, VehicleState } from '../core/state';
+import type { AnimalState, FishingState, HouseState, WoodState, ForageState, GameState, MineState, PenState, Plot, Slot, VehicleState, MachineState } from '../core/state';
 import type { DaySummary } from '../systems/DaySystem';
 import { playerId, playerName, serverUrl, setLastRoom } from './config';
 
@@ -66,6 +66,9 @@ interface MeMsg {
   pid?: string;
   vehicles?: VehicleState;
   posts?: string[];
+  machines?: MachineState[];
+  buffs?: Record<string, number>;
+  toolLv?: Record<string, number>;
 }
 
 export interface Pos {
@@ -289,6 +292,9 @@ export class NetSession implements NetLike {
     this.blocked = me.blocked ?? [];
     if (me.vehicles) s.vehicles = me.vehicles;
     s.posts = me.posts ?? [];
+    s.machines = me.machines ?? [];
+    s.buffs = me.buffs ?? {};
+    s.toolLv = me.toolLv ?? {};
     if (me.pid) this.pid = me.pid;
     bus.emit(EV.NET_WILD);
   }

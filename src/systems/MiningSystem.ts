@@ -1,6 +1,7 @@
 // Menambang di gua: batu urat per pemain, muncul lagi tiap pagi, beliung bisa di-upgrade.
 // Murni logika. Angka acak dari luar (server online / Math.random offline).
 import { ITEMS, MAP, MINING, ORE_BY_ID, type PickaxeDef } from '../data';
+import { toolEnergy } from './CraftSystem';
 import type { GameState } from '../core/state';
 import { addItem, canFit, countItem } from './InventorySystem';
 
@@ -62,14 +63,14 @@ export function mineHit(s: GameState, x: number, y: number, rand: Rand): MineRes
     const qty = a + Math.floor(rand() * (b - a + 1));
     const item = `ore_${ore.id}`;
     if (!canFit(s, item, qty)) return { ok: false, msg: 'Tas penuh!' };
-    if (s.energy < MINING.energyPerHit) return { ok: false, msg: 'Terlalu lelah... pulang dan tidur dulu.' };
-    s.energy -= MINING.energyPerHit;
+    if (s.energy < toolEnergy(s, 'pickaxe', MINING.energyPerHit)) return { ok: false, msg: 'Terlalu lelah... pulang dan tidur dulu.' };
+    s.energy -= toolEnergy(s, 'pickaxe', MINING.energyPerHit);
     addItem(s, item, qty);
     delete s.mine!.nodes[i];
     return { ok: true, hp: 0, broke: true, drop: { item, qty }, msg: `+${qty} ${ITEMS[item].name}` };
   }
-  if (s.energy < MINING.energyPerHit) return { ok: false, msg: 'Terlalu lelah... pulang dan tidur dulu.' };
-  s.energy -= MINING.energyPerHit;
+  if (s.energy < toolEnergy(s, 'pickaxe', MINING.energyPerHit)) return { ok: false, msg: 'Terlalu lelah... pulang dan tidur dulu.' };
+  s.energy -= toolEnergy(s, 'pickaxe', MINING.energyPerHit);
   node.hp -= lv;
   return { ok: true, hp: node.hp, broke: false, msg: '' };
 }

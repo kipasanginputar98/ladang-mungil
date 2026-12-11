@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { PixelCanvas, rng, SheetBuilder } from './PixelCanvas';
 import { P } from './palette';
-import { ANIMALS, CROPS, FISH, FISHING, FORAGE, FURNITURE, MINING, RECIPES, VEHICLES, type FurnitureDef, type AnimalDef, type CropDef, type FishDef, type ForageDef, type OreDef } from '../data';
+import { ANIMALS, CROPS, FISH, FISHING, FORAGE, FURNITURE, MINING, RECIPES, VEHICLES, CRAFT, type FurnitureDef, type AnimalDef, type CropDef, type FishDef, type ForageDef, type OreDef } from '../data';
 import { TILE, TILE_COUNT } from '../config';
 
 type Facing = 'down' | 'up' | 'left' | 'right';
@@ -773,6 +773,23 @@ function iconVehicle(id: string, hex: string): PixelCanvas {
     }
   return ic;
 }
+function iconArtisan(id: string): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  if (id === 'art_tepung') pc.rect(4, 5, 8, 9, '#f2ead8').rect(5, 3, 6, 2, '#d8cdb4').rect(4, 13, 8, 1, '#c8bca0').rect(6, 8, 4, 3, '#e8b83a');
+  else if (id === 'art_keju') {
+    for (let y = 0; y < 7; y++) pc.rect(3 + Math.floor(y / 2), 6 + y, 11 - Math.floor(y / 2) * 2 + 0, 1, '#f2c84a');
+    pc.rect(3, 6, 10, 1, '#ffe08a').set(7, 9, '#d8a830').set(10, 8, '#d8a830').set(6, 11, '#d8a830');
+  } else if (id === 'art_mayones') pc.rect(5, 5, 6, 9, '#fff6d8').rect(5, 3, 6, 2, '#4f8fd6').rect(5, 8, 6, 3, '#e8d090').rect(6, 6, 1, 6, '#ffffff');
+  else pc.rect(3, 4, 10, 9, '#e8e0f0').rect(3, 4, 10, 2, '#c8b8e0').rect(3, 11, 10, 2, '#c8b8e0').rect(7, 4, 2, 9, '#a090c8');
+  pc.outline(P.outline);
+  return pc;
+}
+function iconBar(color: string, shine: string): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  pc.rect(3, 8, 10, 4, color).rect(4, 6, 8, 2, shine).rect(2, 12, 12, 1, color).rect(5, 6, 3, 1, '#ffffff');
+  pc.outline(P.outline);
+  return pc;
+}
 function postFrame(): PixelCanvas {
   const pc = new PixelCanvas(16, 16);
   pc.rect(7, 4, 2, 11, P.woodDark).rect(2, 3, 12, 5, P.wood).rect(2, 3, 12, 1, P.woodLight).rect(13, 4, 2, 3, P.wood).set(15, 5, P.wood);
@@ -974,6 +991,11 @@ export function generateTextures(scene: Phaser.Scene): void {
   sheet.add('icon_wood', iconWood());
   sheet.add('icon_axe', iconAxe());
   sheet.add('post', postFrame());
+  for (const a of CRAFT.artisan) sheet.add(`icon_${a.id}`, iconArtisan(a.id));
+  for (const b of CRAFT.bars) {
+    const ore = MINING.ores.find((o) => `bar_${o.id}` === b.id);
+    sheet.add(`icon_${b.id}`, iconBar(ore?.color ?? '#aaaaaa', ore?.shine ?? '#ffffff'));
+  }
   for (const v of VEHICLES.vehicles) {
     for (const side of [true, false]) {
       const shape = vehicleShape(v.id, side);

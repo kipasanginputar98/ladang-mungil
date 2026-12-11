@@ -12,6 +12,7 @@ import { seasonName } from '../systems/TimeSystem';
 import { nextPickaxe, pickaxeDef, upgradePickaxe } from '../systems/MiningSystem';
 import { countItem } from '../systems/InventorySystem';
 import { buyVehicle } from '../systems/VehicleSystem';
+import { nextTool, toolDef, upgradeTool } from '../systems/CraftSystem';
 import { VEHICLES } from '../data';
 import { ListMenu, type ListItem } from './ListMenu';
 import type { Area, Modal } from './Modal';
@@ -179,6 +180,27 @@ export class ShopPanel implements Modal {
           }
         : { label: `${pickaxeDef(st).name} (level tertinggi)`, icon: 'icon_pickaxe', enabled: false, onSelect: () => {} };
       items = [pick];
+      // upgrade alat berantai: tembaga -> besi -> emas, bayar uang + batangan dari tungku lebur
+      for (const tool of ['hoe', 'can', 'axe']) {
+        const nx = nextTool(st, tool);
+        const cur = toolDef(st, tool)?.name ?? ITEMS[tool].name;
+        if (!nx) {
+          items.push({ label: `${cur} (level tertinggi)`, icon: itemIcon(tool), enabled: false, onSelect: () => {} });
+          continue;
+        }
+        const have = countItem(st, nx.bar);
+        items.push({
+          label: `${nx.name} (batangan ${have}/${nx.qty})`,
+          right: `${nx.price}G`,
+          icon: itemIcon(tool),
+          enabled: st.gold >= nx.price && have >= nx.qty,
+          onSelect: () => {
+            const err = net(upgradeTool(st, tool), { op: 'upgradeTool', id: tool });
+            fail(err);
+            if (!err) bus.emit(EV.TOAST, `${nx.name} siap dipakai!`);
+          },
+        });
+      }
       // kendaraan: dibeli sekali, lalu dinaiki dengan V / tombol NAIK
       for (const vd of VEHICLES.vehicles) {
         const own = !!st.vehicles?.owned[vd.id];
