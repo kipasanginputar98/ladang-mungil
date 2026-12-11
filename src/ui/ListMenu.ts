@@ -22,7 +22,7 @@ export class ListMenu {
     x: number,
     y: number,
     private w: number,
-    private items: ListItem[],
+    public items: ListItem[],
     private s: number,
     private onCancel?: () => void,
   ) {

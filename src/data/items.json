@@ -31,6 +31,12 @@
       "name": "Joran",
       "desc": "Hadap ke air (danau, sungai, laut) lalu lempar. Tahan untuk menjaga bilah di ikan.",
       "energy": 3
+    },
+    {
+      "id": "axe",
+      "name": "Kapak",
+      "desc": "Tebang tunggul pohon untuk kayu (bahan rumah). Tunggul muncul lagi tiap pagi.",
+      "energy": 2
     }
   ]
 }

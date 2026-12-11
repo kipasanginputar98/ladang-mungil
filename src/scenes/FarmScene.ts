@@ -4,9 +4,10 @@ import { CHAR_TO_TILE, DEPTH, T, TILE } from '../config';
 import { ctx } from '../core/ctx';
 import { bus, EV } from '../core/events';
 import { plotKey } from '../core/state';
-import { ITEMS, MAP, NPC, REGIONS, REGION_BY_ID } from '../data';
+import { FURN_BY_ID, ITEMS, MAP, NPC, REGIONS, REGION_BY_ID } from '../data';
 import { FishingCtl } from './FishingCtl';
 import { equipTackle, zoneAt } from '../systems/FishingSystem';
+import { pickFurniture, placeFurniture, yardAt } from '../systems/HouseSystem';
 import { doorTile, myRegionId, regionAtHouse, regionAtPen } from '../systems/RegionSystem';
 import type { AnimalState, PenState } from '../core/state';
 import { Player } from '../entities/Player';
@@ -22,6 +23,7 @@ import { houseOutcome, inRect, resolveAction, isBlocked, type ActionHints, type 
 import { select, HOTBAR } from '../systems/InventorySystem';
 import { endDay } from '../systems/DaySystem';
 import { refreshMine } from '../systems/MiningSystem';
+import { refreshWood } from '../systems/WoodSystem';
 import { refreshForage } from '../systems/ForageSystem';
 import { saveGame } from '../systems/SaveSystem';
 import { SLOT_ACTIONS } from '../systems/InputSystem';
@@ -35,6 +37,8 @@ export class FarmScene extends Phaser.Scene {
   private animals: Animal[] = [];
   private troughImgs = new Map<string, Phaser.GameObjects.Image>();
   private houseImgs = new Map<string, Phaser.GameObjects.Image>();
+  /** Dekorasi halaman semua kavling ("region:i" -> sprite), dipakai ulang. */
+  private yardImgs = new Map<string, Phaser.GameObjects.Image>();
   private regionLabels = new Map<string, Phaser.GameObjects.Text>();
   private cropSprites = new Map<string, Phaser.GameObjects.Image>();
   /** Batu urat di gua dan tanaman liar ("x,y" -> sprite). */
@@ -98,7 +102,7 @@ export class FarmScene extends Phaser.Scene {
     for (const r of REGIONS) {
       const house = r.house;
       const img = this.add
-        .image(house.x * TILE, (house.y + house.h) * TILE, 'atlas', 'house')
+        .image(house.x * TILE, (house.y + house.h) * TILE, 'atlas', 'house_0')
         .setOrigin(0, 1)
         .setDepth(DEPTH.WORLD + (house.y + house.h) * TILE);
       this.houseImgs.set(r.id, img);
@@ -150,6 +154,8 @@ export class FarmScene extends Phaser.Scene {
       this.regionLabels.set(r.id, label);
     }
     this.refreshLabels();
+    this.yardImgs.clear();
+    this.syncHouses();
     this.animals = [];
     this.syncAnimals();
 
@@ -170,6 +176,7 @@ export class FarmScene extends Phaser.Scene {
     if (!net) {
       // offline: batu & tanaman liar dibuat di perangkat (save lama / game baru)
       refreshMine(s, Math.random);
+      refreshWood(s);
       s.forage = refreshForage(s, s.forage, Math.random);
     }
     this.syncWild();
@@ -231,6 +238,7 @@ export class FarmScene extends Phaser.Scene {
     on(EV.QUIT_TO_MENU, () => this.quitToMenu());
     on(EV.MODAL_CLOSED, () => (this.npc.talking = false));
     on(EV.ANIMALS_CHANGED, () => this.syncAnimals());
+    on(EV.NET_HOUSES, () => this.syncHouses());
     if (net) {
       net.others.forEach((o) => this.addRemote(o));
       on(EV.NET_PLAYER_JOIN, (o: RemoteInfo) => this.addRemote(o));
@@ -298,6 +306,36 @@ export class FarmScene extends Phaser.Scene {
 
   private walkable(tx: number, ty: number): boolean {
     return !isBlocked(tx, ty);
+  }
+
+  /** Tingkat rumah (gambar) dan dekorasi halaman semua kavling. */
+  private syncHouses(): void {
+    const s = ctx.state;
+    const mine = myRegionId(s);
+    const pub = ctx.net?.houses ?? {};
+    const want = new Map<string, { id: string; x: number; y: number }>();
+    for (const r of REGIONS) {
+      const h = r.id === mine ? { tier: s.house?.tier ?? 0, yard: s.house?.yard ?? [] } : pub[r.id];
+      this.houseImgs.get(r.id)?.setFrame(`house_${h?.tier ?? 0}`);
+      (h?.yard ?? []).forEach((p, i) => want.set(`${r.id}:${i}`, p));
+    }
+    for (const [k, img] of this.yardImgs) {
+      const w = want.get(k);
+      if (w && img.frame.name === `furn_${w.id}`) {
+        img.setPosition(w.x * TILE, (w.y + 1) * TILE).setDepth(DEPTH.WORLD + (w.y + 1) * TILE - (FURN_BY_ID[w.id]?.floor ? 15 : 1));
+        continue;
+      }
+      img.destroy();
+      this.yardImgs.delete(k);
+    }
+    for (const [k, p] of want) {
+      if (this.yardImgs.has(k) || !FURN_BY_ID[p.id]) continue;
+      const img = this.add
+        .image(p.x * TILE, (p.y + 1) * TILE, 'atlas', `furn_${p.id}`)
+        .setOrigin(0, 1)
+        .setDepth(DEPTH.WORLD + (p.y + 1) * TILE - (FURN_BY_ID[p.id].floor ? 15 : 1));
+      this.yardImgs.set(k, img);
+    }
   }
 
   /** Nama pemilik di papan tiap kavling. */
@@ -527,8 +565,9 @@ export class FarmScene extends Phaser.Scene {
     }
     if (kind === 'bait' || kind === 'bobber') return void this.equipTackle();
     const home = regionAtHouse(tx, ty);
-    if (home) return this.applyOutcome(houseOutcome(ctx.state, home.id), tx, ty);
+    if (home) return void this.enterHouse(home.id);
     if (inRect(shop, tx, ty)) return this.applyOutcome({ t: 'shop' }, tx, ty);
+    if (this.yardAction(tx, ty)) return;
     // online: hasil langsung diprediksi & ditampilkan, server memeriksa dan mengoreksi bila perlu
     const o = resolveAction(ctx.state, tx, ty, hints);
     if (ctx.net) {
@@ -536,6 +575,50 @@ export class FarmScene extends Phaser.Scene {
       ctx.net.sendAction(tx, ty, hints.animalUid ?? null, o.t);
     }
     this.applyOutcome(o, tx, ty);
+  }
+
+  /** Rumah sendiri: buka panel rumah. Rumah orang: berkunjung kalau diizinkan (online). */
+  private async enterHouse(region: string): Promise<void> {
+    const s = ctx.state;
+    if (region === myRegionId(s)) return void bus.emit(EV.OPEN_HOUSE, null);
+    const o = houseOutcome(s, region);
+    if (!ctx.net || !s.owners?.[region]) return this.fail(o.t === 'fail' ? o.msg : 'Ini bukan rumahmu.');
+    const r = await ctx.net.request('house', { op: 'view', region });
+    if (r.err) return this.fail(String(r.err));
+    ctx.audio.play('click');
+    bus.emit(EV.OPEN_HOUSE, r.house);
+  }
+
+  /** Halaman rumah sendiri: taruh perabot yang dipilih, atau ambil dekorasi (tangan kosong / perabot). */
+  private yardAction(tx: number, ty: number): boolean {
+    const s = ctx.state;
+    const r = REGION_BY_ID[myRegionId(s)];
+    if (!r || !inRect(r.yard, tx, ty)) return false;
+    const sel = s.inventory[s.selected];
+    const run = async (payload: Record<string, unknown>, local: () => string | null, ok: string) => {
+      let err: string | null;
+      if (ctx.net) err = ((await ctx.net.request('house', payload)).err as string | null) ?? null;
+      else err = local();
+      if (err) return this.fail(err);
+      ctx.audio.play('plant');
+      this.toast(ok);
+      this.burst(tx * TILE + 8, ty * TILE + 8, 0xfff3c4, 6);
+      bus.emit(EV.INVENTORY_CHANGED);
+      this.syncHouses();
+    };
+    if (sel?.id.startsWith('furn_')) {
+      const name = ITEMS[sel.id].name;
+      const inv = s.selected;
+      void run({ op: 'place', where: 'yard', inv, x: tx, y: ty }, () => placeFurniture(s, 'yard', inv, tx, ty), `${name} ditaruh di halaman.`);
+      return true;
+    }
+    const idx = yardAt(s.house, tx, ty);
+    if (idx >= 0 && !sel) {
+      const name = FURN_BY_ID[s.house!.yard[idx].id]?.name ?? 'Dekorasi';
+      void run({ op: 'pick', where: 'yard', idx }, () => pickFurniture(s, 'yard', idx), `${name} kembali ke tas.`);
+      return true;
+    }
+    return false;
   }
 
   private async equipTackle(): Promise<void> {
@@ -644,6 +727,21 @@ export class FarmScene extends Phaser.Scene {
         if (o.broke && o.drop) {
           if (mine) this.flyIcon(mx, my - 6, `icon_${o.drop.item}`);
           this.floatText(mx, my - 10, o.msg, '#e6e0f0');
+        }
+        this.syncWild();
+        break;
+      }
+      case 'chop': {
+        const cx = o.x * TILE + TILE / 2;
+        const cy = o.y * TILE + TILE / 2;
+        tool();
+        ctx.audio.play(o.broke ? 'harvest' : 'hoe');
+        this.burst(cx, cy, 0xb08050, o.broke ? 12 : 5, 'px', o.broke ? 12 : 8);
+        const img = this.wildSprites.get(`${o.x},${o.y}`);
+        if (img && !o.broke) this.tweens.add({ targets: img, x: img.x + 1, duration: 40, yoyo: true, repeat: 1 });
+        if (o.broke && mine) {
+          this.flyIcon(cx, cy - 6, 'icon_wood');
+          this.floatText(cx, cy - 10, o.msg, '#ffe0b0');
         }
         this.syncWild();
         break;
@@ -760,6 +858,9 @@ export class FarmScene extends Phaser.Scene {
       if (n) want.set(`${p.x},${p.y}`, `node_${n.ore}`);
     });
     for (const [k, id] of Object.entries(s.forage?.items ?? {})) want.set(k, `wild_${id}`);
+    MAP.objects.stumps.forEach((p, i) => {
+      if (s.woods?.nodes[i] !== undefined) want.set(`${p.x},${p.y}`, 'stump');
+    });
     for (const [k, img] of this.wildSprites)
       if (want.get(k) !== img.frame.name) {
         img.destroy();
@@ -854,6 +955,7 @@ export class FarmScene extends Phaser.Scene {
       const s = ctx.state;
       const sum = endDay(s, fainted);
       refreshMine(s, Math.random);
+      refreshWood(s);
       s.forage = refreshForage(s, s.forage, Math.random);
       this.syncWild();
       for (let y = 0; y < MAP.height; y++) for (let x = 0; x < MAP.width; x++) if (isField(x, y)) this.refreshTile(x, y);

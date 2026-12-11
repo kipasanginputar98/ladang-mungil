@@ -1,0 +1,17 @@
+{
+  "_doc": "Furnitur & dekorasi (set dasar rumah + halaman). place: in = dalam rumah, out = halaman, both = keduanya. w = lebar (petak). Dibeli di kios tab Perabot, ditaruh lewat mode dekorasi, bisa dipindah, tersimpan di save.",
+  "items": [
+    { "id": "kasur", "name": "Kasur", "price": 600, "place": "in", "w": 2, "color": "#d8e4f0", "accent": "#5a7ab8" },
+    { "id": "meja", "name": "Meja Kayu", "price": 300, "place": "both", "w": 2, "color": "#a0703c", "accent": "#7a5028" },
+    { "id": "kursi", "name": "Kursi", "price": 150, "place": "both", "w": 1, "color": "#a0703c", "accent": "#7a5028" },
+    { "id": "lampu", "name": "Lampu Meja", "price": 200, "place": "in", "w": 1, "color": "#f7d870", "accent": "#7a6a50" },
+    { "id": "karpet", "name": "Karpet", "price": 250, "place": "in", "w": 2, "color": "#c05a5a", "accent": "#e8c070", "floor": true },
+    { "id": "tanamanpot", "name": "Tanaman Pot", "price": 180, "place": "both", "w": 1, "color": "#4fae52", "accent": "#b06a3c" },
+    { "id": "rak", "name": "Rak Buku", "price": 400, "place": "in", "w": 1, "color": "#7a5028", "accent": "#d06a5a" },
+    { "id": "lemari", "name": "Lemari", "price": 500, "place": "in", "w": 2, "color": "#8a5a30", "accent": "#e8c070" },
+    { "id": "bangku", "name": "Bangku Taman", "price": 350, "place": "out", "w": 2, "color": "#a0703c", "accent": "#5a5a66" },
+    { "id": "potbunga", "name": "Pot Bunga", "price": 120, "place": "out", "w": 1, "color": "#f39ac0", "accent": "#b06a3c" },
+    { "id": "pagarhias", "name": "Pagar Hias", "price": 80, "place": "out", "w": 1, "color": "#f4f0e6", "accent": "#c8c0b0" },
+    { "id": "lampupos", "name": "Lampu Taman", "price": 300, "place": "out", "w": 1, "color": "#3c3c48", "accent": "#ffe9a0" }
+  ]
+}

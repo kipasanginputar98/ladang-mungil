@@ -1,8 +1,9 @@
 // Data dunia room (ladang, waktu, pengaturan) + data per pemain (kavling, kandang, tas, uang),
 // dan jembatan ke logika game client (GameState "pandangan pemain").
 import { BALANCE, REGIONS, SEASONS } from '../../src/data';
-import { newFishing, newGameState, type FishingState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing } from '../../src/core/state';
+import { newFishing, newGameState, newHouse, type FishingState, type HouseState, type Placed, type WoodState, type AnimalState, type ForageState, type GameState, type MineState, type PenState, type Plot, type Slot, type Facing } from '../../src/core/state';
 import { refreshMine } from '../../src/systems/MiningSystem';
+import { refreshWood } from '../../src/systems/WoodSystem';
 import { giveTool } from '../../src/systems/SaveSystem';
 import { rainWater } from '../../src/systems/WeatherSystem';
 import { refreshForage } from '../../src/systems/ForageSystem';
@@ -63,6 +64,8 @@ export interface PlayerData {
   mine?: MineState;
   fishing: FishingState;
   dailySold?: { day: string; counts: Record<string, number> };
+  house: HouseState;
+  woods?: WoodState;
 }
 
 export interface LogEntry {
@@ -188,6 +191,11 @@ export function migrateWorld(raw: Record<string, unknown>): WorldData {
       }
     }
     p.theft = freshLog(dayKey(w), p.theft);
+    if (!p.house) {
+      // fitur rumah baru: rumah gubuk + kapak untuk kayu
+      p.house = newHouse();
+      p.inventory = giveTool(p.inventory, 'axe') as (Slot | null)[];
+    }
     if (!p.fishing) {
       // fitur memancing baru: beri joran
       p.fishing = newFishing();
@@ -245,6 +253,7 @@ export function newPlayer(id: string, name: string, skin: number, region: string
     theft: { day: '', byOwner: {}, lost: 0, lastStealAt: 0 },
     pickaxe: 1,
     fishing: newFishing(),
+    house: newHouse(),
   };
 }
 
@@ -253,6 +262,7 @@ export function ensureDaily(w: WorldData): void {
   for (const p of Object.values(w.players)) {
     const v = view(w, p);
     if (refreshMine(v, Math.random)) p.mine = v.mine;
+    if (refreshWood(v)) p.woods = v.woods;
   }
   w.forage = refreshForage({ year: w.year, season: w.season, day: w.day } as GameState, w.forage, Math.random);
 }
@@ -296,6 +306,8 @@ export function view(w: WorldData, p: PlayerData): GameState {
     seed: w.seed,
     fishing: p.fishing,
     dailySold: p.dailySold,
+    house: p.house,
+    woods: p.woods,
   };
 }
 
@@ -316,6 +328,9 @@ export function writeBack(v: GameState, w: WorldData, p: PlayerData): void {
   p.mine = v.mine;
   if (v.fishing) p.fishing = v.fishing;
   p.dailySold = v.dailySold;
+  if (v.house) p.house = v.house;
+  p.maxEnergy = v.maxEnergy;
+  p.woods = v.woods;
   if (v.forage) w.forage = v.forage;
   w.plots = v.plots;
 }
@@ -341,7 +356,16 @@ export function privateData(p: PlayerData) {
     mine: p.mine,
     fishing: p.fishing,
     dailySold: p.dailySold,
+    house: p.house,
+    woods: p.woods,
   };
+}
+
+/** Rumah tiap kavling yang terlihat semua pemain (tingkat, dekorasi halaman, izin kunjungan). */
+export function houses(w: WorldData): Record<string, { tier: number; yard: Placed[]; visit: boolean }> {
+  const o: Record<string, { tier: number; yard: Placed[]; visit: boolean }> = {};
+  for (const p of Object.values(w.players)) o[p.region] = { tier: p.house?.tier ?? 0, yard: p.house?.yard ?? [], visit: !!p.house?.visit };
+  return o;
 }
 
 export function herds(w: WorldData): Record<string, { animals: AnimalState[]; pen: PenState }> {
@@ -377,6 +401,7 @@ export function publicWorld(w: WorldData) {
     forage: w.forage,
     owners: owners(w),
     herds: herds(w),
+    houses: houses(w),
     settings: w.settings,
     ownerRegion: w.ownerId ? (w.players[w.ownerId]?.region ?? null) : null,
   };

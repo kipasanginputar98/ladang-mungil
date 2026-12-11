@@ -54,6 +54,10 @@
     {
       "id": "rod",
       "qty": 1
+    },
+    {
+      "id": "axe",
+      "qty": 1
     }
   ],
   "hotbarSize": 9,

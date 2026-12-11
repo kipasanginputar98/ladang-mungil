@@ -10,6 +10,9 @@ import miningJson from './mining.json';
 import forageJson from './forage.json';
 import fishJson from './fish.json';
 import fishingJson from './fishing.json';
+import houseJson from './house.json';
+import furnitureJson from './furniture.json';
+import recipesJson from './recipes.json';
 
 export type SeasonId = 'semi' | 'panas' | 'gugur' | 'dingin';
 
@@ -31,7 +34,7 @@ export interface CropDef {
   art: CropArt;
 }
 
-export type ItemKind = 'tool' | 'seed' | 'crop' | 'product' | 'feed' | 'ore' | 'forage' | 'fish' | 'bait' | 'bobber' | 'junk';
+export type ItemKind = 'tool' | 'seed' | 'crop' | 'product' | 'feed' | 'ore' | 'forage' | 'fish' | 'bait' | 'bobber' | 'junk' | 'material' | 'furniture' | 'food';
 
 export interface ItemDef {
   id: string;
@@ -148,6 +151,43 @@ export const FISHING = fishingJson as unknown as {
   bobbers: BobberDef[];
   junk: { id: string; name: string; price: number }[];
 };
+
+export interface HouseTier {
+  tier: number;
+  name: string;
+  price?: number;
+  cost?: Record<string, number>;
+  energy: number;
+  room: [number, number];
+  chest: number;
+  aquarium: number;
+  unlocks: string[];
+}
+export const HOUSE = houseJson as unknown as {
+  tiers: HouseTier[];
+  chestUpgrades: { slots: number; price: number; cost: Record<string, number> }[];
+  wood: { energy: number; hp: number; drop: [number, number] };
+};
+export interface FurnitureDef {
+  id: string;
+  name: string;
+  price: number;
+  place: 'in' | 'out' | 'both';
+  w: number;
+  color: string;
+  accent: string;
+  floor?: boolean;
+}
+export const FURNITURE: FurnitureDef[] = furnitureJson.items as FurnitureDef[];
+export const FURN_BY_ID: Record<string, FurnitureDef> = Object.fromEntries(FURNITURE.map((f) => [f.id, f]));
+export interface RecipeDef {
+  id: string;
+  name: string;
+  need: Record<string, number>;
+  energy: number;
+  sell: number;
+}
+export const RECIPES = recipesJson as unknown as { cooking: RecipeDef[] };
 
 export const CROPS: CropDef[] = cropsJson.crops as CropDef[];
 export const CROP_BY_ID: Record<string, CropDef> = Object.fromEntries(CROPS.map((c) => [c.id, c]));
@@ -270,6 +310,14 @@ function buildItems(): Record<string, ItemDef> {
   for (const j of FISHING.junk) {
     db[`junk_${j.id}`] = { id: `junk_${j.id}`, name: j.name, desc: 'Tersangkut di kail.', kind: 'junk', stackable: true, sellPrice: j.price, buyPrice: 0, energy: 0 };
   }
+  db.wood = { id: 'wood', name: 'Kayu', desc: 'Dari tunggul pohon (pakai kapak). Bahan rumah dan peti.', kind: 'material', stackable: true, sellPrice: 2, buyPrice: 0, energy: 0 };
+  for (const f of FURNITURE) {
+    const where = f.place === 'in' ? 'dalam rumah' : f.place === 'out' ? 'halaman' : 'rumah atau halaman';
+    db[`furn_${f.id}`] = { id: `furn_${f.id}`, name: f.name, desc: `Perabot untuk ${where}. Taruh lewat menu rumah > Dekorasi.`, kind: 'furniture', stackable: true, sellPrice: 0, buyPrice: f.price, energy: 0 };
+  }
+  for (const r of RECIPES.cooking) {
+    db[`food_${r.id}`] = { id: `food_${r.id}`, name: r.name, desc: `Masakan. Makan untuk +${r.energy} energi.`, kind: 'food', stackable: true, sellPrice: r.sell, buyPrice: 0, energy: 0, eatEnergy: r.energy };
+  }
   db[FEED.id] = {
     id: FEED.id,
     name: FEED.name,
@@ -383,6 +431,7 @@ export interface MapDef {
     forage: { id: string; name: string; rects: { x: number; y: number; w: number; h: number }[] }[];
     water: WaterZone[];
     posts: PostDef[];
+    stumps: Pt[];
   };
 }
 export const MAP: MapDef = mapJson as MapDef;

@@ -57,5 +57,7 @@ export const EV = {
   NET_WILD: 'net-wild', // batu urat / tanaman liar berubah
   FISH_GAME: 'fish-game', // (Minigame | null) tampilkan/sembunyikan minigame memancing
   OPEN_FISHBOOK: 'open-fishbook',
+  NET_HOUSES: 'net-houses', // tingkat rumah / dekorasi halaman berubah
+  OPEN_HOUSE: 'open-house', // (region) buka panel rumah
   NET_FAIL: 'net-fail', // (outcome) server menolak aksi yang sudah diprediksi berhasil
 } as const;

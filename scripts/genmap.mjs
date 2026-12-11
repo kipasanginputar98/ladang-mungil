@@ -174,6 +174,13 @@ const docks = [
 ];
 for (const d of docks) for (let y = d.y; y < d.y + d.h; y++) set(d.x, y, 'b');
 
+// tunggul pohon untuk kapak (kayu), muncul lagi tiap pagi
+const stumps = [
+  [2, 3], [14, 2], [24, 3], [36, 9], [37, 17], [24, 26], [33, 27],
+  [45, 4], [45, 12], [46, 21], [45, 35], [46, 47], [45, 59], [46, 71],
+].map(([x, y]) => ({ x, y }));
+for (const p of stumps) set(p.x, p.y, '.');
+
 // pos fast travel tambahan
 posts.unshift({ id: 'desa', name: 'Desa (kios)', x: 26, y: 7 });
 posts.splice(1, 0, { id: 'danau', name: 'Danau', x: 25, y: 17 });
@@ -253,6 +260,7 @@ const map = {
       { id: 'lautdalam', name: 'Laut dalam', rects: [{ x: 1, y: DEEP, w: W - 2, h: H - DEEP }] },
     ],
     posts,
+    stumps,
   },
 };
 writeFileSync(new URL('../src/data/map.json', import.meta.url), JSON.stringify(map, null, 1) + '\n');

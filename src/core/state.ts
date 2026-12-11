@@ -67,6 +67,33 @@ export interface FishingState {
   book: Record<string, { n: number; max: number }>;
 }
 
+export interface Placed {
+  id: string; // id furnitur
+  x: number;
+  y: number;
+}
+
+export interface HouseState {
+  tier: number;
+  /** Furnitur di dalam rumah (koordinat petak ruangan). */
+  room: Placed[];
+  /** Dekorasi di halaman (koordinat petak dunia, di dalam yard kavling). */
+  yard: Placed[];
+  chest: (Slot | null)[];
+  /** Jumlah upgrade peti yang sudah dibeli. */
+  chestLv: number;
+  /** Ikan di akuarium (id ikan). */
+  aquarium: string[];
+  /** Pemain lain boleh berkunjung (lihat saja). */
+  visit: boolean;
+}
+
+export interface WoodState {
+  day: string;
+  /** indeks tunggul (map.objects.stumps) -> sisa HP */
+  nodes: Record<string, number>;
+}
+
 export interface GameState {
   day: number; // 1..daysPerSeason
   season: number; // 0..3
@@ -104,6 +131,12 @@ export interface GameState {
   fishing?: FishingState;
   /** Jumlah terjual hari ini per item (untuk batas jual harian barang tertentu). */
   dailySold?: { day: string; counts: Record<string, number> };
+  house?: HouseState;
+  woods?: WoodState;
+}
+
+export function newHouse(): HouseState {
+  return { tier: 0, room: [], yard: [], chest: [], chestLv: 0, aquarium: [], visit: false };
 }
 
 export function newFishing(): FishingState {
@@ -137,6 +170,7 @@ export function newGameState(): GameState {
     pen: { level: 0, feed: 0 },
     seed: Math.floor(Math.random() * 1e9),
     fishing: newFishing(),
+    house: newHouse(),
   };
 }
 

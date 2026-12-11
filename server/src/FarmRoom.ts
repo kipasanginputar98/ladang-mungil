@@ -11,6 +11,8 @@ import { nearHouse, regionAtField } from '../../src/systems/RegionSystem';
 import { isRipe } from '../../src/systems/FarmSystem';
 import { applySteal, canSteal, freshLog, rollSteal } from '../../src/systems/StealSystem';
 import { upgradePickaxe } from '../../src/systems/MiningSystem';
+import { aquaPut, aquaTake, chestPut, chestTake, has, house, pickFurniture, placeFurniture, tierOf, upgradeChest, upgradeHouse } from '../../src/systems/HouseSystem';
+import { cook } from '../../src/systems/CookingSystem';
 import { castLine, equipTackle, hookFish, reelFish, upgradeRod, type FishSession } from '../../src/systems/FishingSystem';
 import { DialogRunner } from '../../src/systems/DialogSystem';
 import { sanitizeChat, sanitizeCode, sanitizeName, sanitizePlayerId, sanitizeRoomName } from './sanitize';
@@ -21,6 +23,7 @@ import {
   catchUp,
   dayKey,
   defenses,
+  houses,
   ensureDaily,
   clearRegionPlots,
   endWorldDay,
@@ -84,6 +87,7 @@ export class FarmRoom extends Room {
     steal: { perSec: 0.5, burst: 1 },
     mine: { perSec: 6, burst: 6 },
     fish: { perSec: 4, burst: 6 },
+    house: { perSec: 6, burst: 10 },
   });
   /** Pemain yang dikeluarkan pemilik: id -> boleh masuk lagi setelah waktu ini. */
   private kicked = new Map<string, number>();
@@ -132,6 +136,7 @@ export class FarmRoom extends Room {
     this.onMessage('mod', (c, m) => this.onMod(c, m));
     this.onMessage('log', (c, m) => this.onLog(c, m));
     this.onMessage('fish', (c, m) => this.onFish(c, m));
+    this.onMessage('house', (c, m) => this.onHouse(c, m));
     this.onMessage('*', () => {}); // abaikan pesan tak dikenal
   }
 
@@ -400,7 +405,7 @@ export class FarmRoom extends Room {
     }
     const sel = Number(m?.sel);
     if (Number.isInteger(sel) && sel >= 0 && sel < BALANCE.hotbarSize) l.p.selected = sel;
-    if (l.p.inventory[l.p.selected]?.id === 'pickaxe' && !this.limiter.allow(c.sessionId, 'mine'))
+    if ((l.p.inventory[l.p.selected]?.id === 'pickaxe' || l.p.inventory[l.p.selected]?.id === 'axe') && !this.limiter.allow(c.sessionId, 'mine'))
       return c.send('outcome', { rid: m.rid, tx, ty, o: { t: 'fail', msg: 'Pelan-pelan...' }, area: this.area(tx, ty) });
     const reg = regionAtField(tx, ty);
     if (reg && reg.id !== l.p.region && isRipe(view(this.world, l.p), tx, ty)) return this.onSteal(l, tx, ty, m.rid);
@@ -418,7 +423,7 @@ export class FarmRoom extends Room {
     if (o.t === 'forage') this.broadcast('wild', { forage: this.world.forage }, { except: c });
     if (o.t !== 'fail' && o.t !== 'none' && o.t !== 'toast') {
       // batu urat milik masing-masing pemain: efek tambang tidak dikirim ke pemain lain
-      if (o.t !== 'mine' && o.t !== 'eat') this.broadcast('fx', { sid: c.sessionId, tx, ty, o }, { except: c });
+      if (o.t !== 'mine' && o.t !== 'eat' && o.t !== 'chop') this.broadcast('fx', { sid: c.sessionId, tx, ty, o }, { except: c });
       const plots = this.diffArea(tx, ty, before);
       if (Object.keys(plots).length) this.broadcast('plots', plots, { except: c });
       if (o.t === 'animal' || o.t === 'trough') this.broadcast('herd', this.herdOf(l.p));
@@ -471,7 +476,7 @@ export class FarmRoom extends Room {
     switch (m.op) {
       case 'buy': {
         const def = ITEMS[id];
-        const allowed = def && (def.kind === 'seed' || def.kind === 'bait' || def.kind === 'bobber' || id === FEED.id) && def.buyPrice > 0;
+        const allowed = def && (def.kind === 'seed' || def.kind === 'bait' || def.kind === 'bobber' || def.kind === 'furniture' || id === FEED.id) && def.buyPrice > 0;
         err = allowed ? buy(v, id, qty) : 'Barang tidak dijual.';
         break;
       }
@@ -661,6 +666,76 @@ export class FarmRoom extends Room {
       default:
         return reply('Perintah tidak dikenal.');
     }
+  }
+
+  /** Rumah: upgrade, peti, akuarium, dekorasi, dapur, izin & kunjungan. Semua dicek di server. */
+  private onHouse(c: Client, m: Record<string, unknown>) {
+    const l = this.ok(c, 'house');
+    if (!l) return;
+    const reply = (err: string | null, extra: Record<string, unknown> = {}) => c.send('res', { rid: m?.rid, err, ...extra });
+    const int = (k: string) => Math.floor(Number(m[k]));
+    const f = this.feetTile(l.p);
+    const op = String(m.op ?? '');
+    if (op === 'view') {
+      const region = String(m.region ?? '');
+      const owner = Object.values(this.world.players).find((p) => p.region === region);
+      if (!owner) return reply('Rumah ini belum ada pemiliknya.');
+      if (!nearHouse(region, f.x, f.y)) return reply('Terlalu jauh dari rumah itu.');
+      if (owner.id !== l.p.id && !owner.house?.visit) return reply(`${owner.name} belum mengizinkan kunjungan.`);
+      const h = owner.house;
+      return reply(null, { house: { name: owner.name, tier: h?.tier ?? 0, room: h?.room ?? [], aquarium: h?.aquarium ?? [] } });
+    }
+    const yard = op === 'place' || op === 'pick' ? m.where === 'yard' : false;
+    if (yard) {
+      if (op === 'place' && !this.near(l.p, int('x'), int('y'), 2)) return reply('Terlalu jauh.');
+    } else if (!nearHouse(l.p.region, f.x, f.y)) return reply('Kamu harus berada di rumahmu.');
+    const v = view(this.world, l.p);
+    let err: string | null = null;
+    let pub = false;
+    switch (op) {
+      case 'upgrade':
+        err = upgradeHouse(v);
+        pub = !err;
+        break;
+      case 'chestUp':
+        err = upgradeChest(v);
+        break;
+      case 'put':
+        err = chestPut(v, int('i'));
+        break;
+      case 'take':
+        err = chestTake(v, int('j'));
+        break;
+      case 'aquaPut':
+        err = aquaPut(v, int('i'));
+        break;
+      case 'aquaTake':
+        err = aquaTake(v, int('k'));
+        break;
+      case 'place':
+        err = placeFurniture(v, yard ? 'yard' : 'room', int('inv'), int('x'), int('y'));
+        pub = yard && !err;
+        break;
+      case 'pick':
+        err = pickFurniture(v, yard ? 'yard' : 'room', int('idx'));
+        pub = yard && !err;
+        break;
+      case 'cook':
+        err = has(v, 'dapur') ? cook(v, String(m.id ?? '')) : 'Dapur terbuka di Rumah Kayu.';
+        break;
+      case 'visit':
+        house(v).visit = !!m.on;
+        pub = true;
+        break;
+      default:
+        err = 'Perintah tidak dikenal.';
+    }
+    writeBack(v, this.world, l.p);
+    this.sendMe(l);
+    reply(err);
+    if (!err) this.dirty = true;
+    if (pub) this.broadcast('houses', houses(this.world));
+    if (!err && op === 'upgrade') this.sys(`${l.p.name} memperbesar rumahnya menjadi ${tierOf(v).name}!`);
   }
 
   private onLog(c: Client, m: { rid?: number }) {

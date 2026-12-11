@@ -1,0 +1,14 @@
+{
+  "_doc": "Tingkat rumah. cost = uang + bahan (id item). energy = tambahan energi maksimal (kamar tidur lebih nyaman). room = ukuran ruangan untuk furnitur (petak). chest = kapasitas peti dasar. aquarium = jumlah ikan di akuarium (0 = belum ada). unlocks = fitur yang dibuka.",
+  "tiers": [
+    { "tier": 0, "name": "Gubuk", "energy": 0, "room": [6, 4], "chest": 0, "aquarium": 0, "unlocks": [] },
+    { "tier": 1, "name": "Rumah Kayu", "price": 2500, "cost": { "wood": 60, "ore_stone": 20 }, "energy": 15, "room": [8, 5], "chest": 12, "aquarium": 0, "unlocks": ["dapur", "peti"] },
+    { "tier": 2, "name": "Rumah Batu", "price": 8000, "cost": { "wood": 100, "ore_stone": 80, "ore_iron": 15 }, "energy": 30, "room": [10, 6], "chest": 24, "aquarium": 6, "unlocks": ["akuarium"] },
+    { "tier": 3, "name": "Rumah Besar", "price": 20000, "cost": { "wood": 150, "ore_stone": 150, "ore_gold": 15, "ore_gem": 3 }, "energy": 50, "room": [12, 7], "chest": 36, "aquarium": 12, "unlocks": ["ruang tamu"] }
+  ],
+  "chestUpgrades": [
+    { "slots": 6, "price": 1000, "cost": { "wood": 30 } },
+    { "slots": 12, "price": 3000, "cost": { "wood": 60, "ore_iron": 5 } }
+  ],
+  "wood": { "energy": 2, "hp": 3, "drop": [2, 4] }
+}

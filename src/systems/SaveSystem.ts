@@ -30,6 +30,8 @@ const MIGRATIONS: Record<number, (s: Record<string, unknown>) => Record<string, 
   },
   // v3 -> v4: memancing + cuaca. Save lama mendapat joran di slot kosong pertama (data pancing diisi default).
   3: (s) => ({ ...s, inventory: giveTool(s.inventory as unknown[], 'rod') }),
+  // v4 -> v5: rumah (gubuk) + kapak untuk kayu.
+  4: (s) => ({ ...s, inventory: giveTool(s.inventory as unknown[], 'axe') }),
 };
 
 /** Taruh alat di slot kosong pertama kalau belum punya. */

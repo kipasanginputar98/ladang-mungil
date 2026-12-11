@@ -7,7 +7,7 @@ import { itemIcon } from '../art/generate';
 import { buy, capLeft, sellAt, shopStock } from '../systems/EconomySystem';
 import { nextRod, rodOf, upgradeRod } from '../systems/FishingSystem';
 import { buyAnimal, nextPenUpgrade, penCapacity, upgradePen } from '../systems/AnimalSystem';
-import { ANIMALS, FEED, FISHING, ONLINE } from '../data';
+import { ANIMALS, FEED, FISHING, FURNITURE, ONLINE } from '../data';
 import { seasonName } from '../systems/TimeSystem';
 import { nextPickaxe, pickaxeDef, upgradePickaxe } from '../systems/MiningSystem';
 import { countItem } from '../systems/InventorySystem';
@@ -15,9 +15,9 @@ import { ListMenu, type ListItem } from './ListMenu';
 import type { Area, Modal } from './Modal';
 import { button, panel, text, type Button } from './widgets';
 
-type Tab = 'buy' | 'animal' | 'fish' | 'tools' | 'sell';
+type Tab = 'buy' | 'animal' | 'fish' | 'furn' | 'tools' | 'sell';
 /** Tab 'Alat': upgrade beliung (+ pertahanan kebun di mode online). */
-const tabsNow = (): Tab[] => ['buy', 'animal', 'fish', 'tools', 'sell'];
+const tabsNow = (): Tab[] => ['buy', 'animal', 'fish', 'furn', 'tools', 'sell'];
 
 export class ShopPanel implements Modal {
   private container: Phaser.GameObjects.Container;
@@ -34,7 +34,7 @@ export class ShopPanel implements Modal {
     private onClose: () => void,
   ) {
     const { s } = A;
-    const w = Math.min(A.w, 180 * s);
+    const w = Math.min(A.w, 200 * s);
     const h = Math.min(A.h, 160 * s);
     const x = A.x + (A.w - w) / 2;
     const y = A.y + (A.h - h) / 2;
@@ -48,7 +48,7 @@ export class ShopPanel implements Modal {
     const TABS = tabsNow();
     const tw = (w - 12 * s - gap * (TABS.length - 1)) / TABS.length;
     const ty = y + 18 * s;
-    const labels: Record<Tab, string> = { buy: 'Benih', animal: 'Ternak', fish: 'Pancing', tools: 'Alat', sell: 'Jual' };
+    const labels: Record<Tab, string> = { buy: 'Benih', animal: 'Ternak', fish: 'Ikan', furn: 'Perabot', tools: 'Alat', sell: 'Jual' };
     this.tabs = TABS.map((t, i) => button(scene, x + 6 * s + i * (tw + gap), ty, tw, 13 * s, labels[t], s, () => this.setTab(t)));
     this.tabs.forEach((b) => this.container.add(b.container));
     const close = button(scene, x + w - 18 * s, y + h - 18 * s, 13 * s, 13 * s, 'X', s, () => this.onClose(), { color: 0x8c3430 });
@@ -144,6 +144,22 @@ export class ShopPanel implements Modal {
           },
         });
       }
+    } else if (this.tab === 'furn') {
+      items = FURNITURE.map((f) => {
+        const id = `furn_${f.id}`;
+        const where = f.place === 'in' ? 'dalam' : f.place === 'out' ? 'halaman' : 'dalam/halaman';
+        return {
+          label: `${f.name} (${where})`,
+          right: `${f.price}G`,
+          icon: itemIcon(id),
+          enabled: st.gold >= f.price,
+          onSelect: () => {
+            const err = net(buy(st, id, 1), { op: 'buy', id, qty: 1 });
+            fail(err);
+            if (!err) bus.emit(EV.TOAST, f.place === 'out' ? `Pilih ${f.name} di tas lalu tekan aksi di halaman rumahmu.` : `Taruh ${f.name} lewat rumah > Dekorasi.`);
+          },
+        };
+      });
     } else if (this.tab === 'tools') {
       const own = st.defense ?? {};
       const next = nextPickaxe(st);

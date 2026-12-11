@@ -9,6 +9,7 @@ import { fillTrough, interactAnimal, type AnimalInteract } from './AnimalSystem'
 import { fieldDenied, myRegion, ownerName, regionAtBin, regionAtField, regionAtHouse, regionAtPen } from './RegionSystem';
 import { mineHit, spotAt, type Rand } from './MiningSystem';
 import { eatSelected, forageAt, pickForage } from './ForageSystem';
+import { chop, stumpAt } from './WoodSystem';
 
 type Rect = { x: number; y: number; w: number; h: number };
 export const inRect = (r: Rect, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
@@ -31,6 +32,7 @@ export type Outcome =
   | { t: 'forage'; x: number; y: number; item: string; msg: string }
   | { t: 'eat'; item: string; msg: string }
   | { t: 'steal'; x: number; y: number; item: string; msg: string }
+  | { t: 'chop'; x: number; y: number; hp: number; broke: boolean; drop?: number; msg: string }
   | { t: 'fish'; ev: 'cast' | 'catch' | 'lost'; item?: string }
   | { t: 'fail'; msg: string }
   | { t: 'toast'; msg: string }
@@ -133,6 +135,17 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
     const r = mineHit(s, tx, ty, h.rand ?? Math.random);
     if (!r.ok) return r.msg ? { t: 'fail', msg: r.msg } : { t: 'none' };
     return { t: 'mine', x: tx, y: ty, hp: r.hp, broke: r.broke, ore, drop: r.drop, msg: r.msg };
+  }
+
+  // tunggul pohon (kayu)
+  if (def?.id === 'axe') {
+    const i = stumpAt(tx, ty);
+    if (i < 0) return { t: 'none' };
+    if (s.woods?.nodes[i] === undefined) return { t: 'fail', msg: 'Tunggul ini sudah habis. Tumbuh lagi besok.' };
+    if (waitServer) return { t: 'try' };
+    const r = chop(s, tx, ty, h.rand ?? Math.random);
+    if (!r.ok) return r.msg ? { t: 'fail', msg: r.msg } : { t: 'none' };
+    return { t: 'chop', x: tx, y: ty, hp: r.hp, broke: r.broke, drop: r.drop, msg: r.msg };
   }
 
   if (MAP.ground[ty]?.[tx] === '~') {

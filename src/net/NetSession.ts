@@ -2,9 +2,9 @@
 // Server yang memegang keadaan sebenarnya. Client hanya mengirim aksi, menampilkan prediksi,
 // lalu menyamakan ctx.state dengan data dari server.
 import { Client, type Room } from '@colyseus/sdk';
-import { ctx, type NetLike, type RemoteInfo } from '../core/ctx';
+import { ctx, type NetLike, type PublicHouse, type RemoteInfo } from '../core/ctx';
 import { bus, EV } from '../core/events';
-import type { AnimalState, FishingState, ForageState, GameState, MineState, PenState, Plot, Slot } from '../core/state';
+import type { AnimalState, FishingState, HouseState, WoodState, ForageState, GameState, MineState, PenState, Plot, Slot } from '../core/state';
 import type { DaySummary } from '../systems/DaySystem';
 import { playerId, playerName, serverUrl, setLastRoom } from './config';
 
@@ -35,6 +35,7 @@ interface WorldMsg {
   herds: Record<string, Herd>;
   settings: RoomSettings;
   defenses: Record<string, Defense>;
+  houses: Record<string, PublicHouse>;
   forage: ForageState;
   seed: number;
 }
@@ -57,6 +58,8 @@ interface MeMsg {
   pickaxe: number;
   mine: MineState;
   fishing: FishingState;
+  house: HouseState;
+  woods?: WoodState;
   dailySold?: { day: string; counts: Record<string, number> };
 }
 
@@ -145,6 +148,7 @@ export class NetSession implements NetLike {
   isOwner = false;
   herds: Record<string, Herd> = {};
   defenses: Record<string, Defense> = {};
+  houses: Record<string, PublicHouse> = {};
   settings: RoomSettings = { allowSteal: false, exclusiveMin: 10 };
   others: RemoteInfo[] = [];
   playerCount = 1;
@@ -245,6 +249,7 @@ export class NetSession implements NetLike {
     this.herds = w.herds;
     this.settings = w.settings;
     this.defenses = w.defenses ?? {};
+    this.houses = w.houses ?? {};
     s.forage = w.forage;
     s.seed = w.seed;
   }
@@ -267,6 +272,9 @@ export class NetSession implements NetLike {
     s.pickaxe = me.pickaxe;
     s.mine = me.mine;
     s.fishing = me.fishing;
+    s.house = me.house;
+    s.woods = me.woods;
+    s.maxEnergy = me.maxEnergy;
     s.dailySold = me.dailySold;
     bus.emit(EV.NET_WILD);
   }
@@ -350,7 +358,7 @@ export class NetSession implements NetLike {
       const p = this.pending.get(m.rid);
       this.pending.delete(m.rid);
       // hasil acak / bersama yang tidak diprediksi client: selalu tampilkan efeknya
-      if (m.o.t === 'steal' || m.o.t === 'mine' || m.o.t === 'forage') bus.emit(EV.NET_FX, this.sid, m.tx, m.ty, m.o);
+      if (m.o.t === 'steal' || m.o.t === 'mine' || m.o.t === 'forage' || m.o.t === 'chop') bus.emit(EV.NET_FX, this.sid, m.tx, m.ty, m.o);
       else if (p) {
         if (!PREDICT_OK(m.o.t) && PREDICT_OK(p.predicted)) bus.emit(EV.NET_FAIL, m.o);
         else if (PREDICT_OK(m.o.t) && !PREDICT_OK(p.predicted)) bus.emit(EV.NET_FX, this.sid, m.tx, m.ty, m.o);
@@ -395,6 +403,10 @@ export class NetSession implements NetLike {
     r.onMessage('wild', (m: { forage: ForageState }) => {
       this.s.forage = m.forage;
       bus.emit(EV.NET_WILD);
+    });
+    r.onMessage('houses', (m: Record<string, PublicHouse>) => {
+      this.houses = m;
+      bus.emit(EV.NET_HOUSES);
     });
     r.onMessage('defenses', (m: Record<string, Defense>) => {
       this.defenses = m;

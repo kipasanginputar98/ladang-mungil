@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { PixelCanvas, rng, SheetBuilder } from './PixelCanvas';
 import { P } from './palette';
-import { ANIMALS, CROPS, FISH, FISHING, FORAGE, MINING, type AnimalDef, type CropDef, type FishDef, type ForageDef, type OreDef } from '../data';
+import { ANIMALS, CROPS, FISH, FISHING, FORAGE, FURNITURE, MINING, RECIPES, type FurnitureDef, type AnimalDef, type CropDef, type FishDef, type ForageDef, type OreDef } from '../data';
 import { TILE, TILE_COUNT } from '../config';
 
 type Facing = 'down' | 'up' | 'left' | 'right';
@@ -300,34 +300,52 @@ function tree(): PixelCanvas {
   return pc;
 }
 
-function house(): PixelCanvas {
+const HOUSE_STYLE = [
+  { wall: '#b08a5a', wallDark: '#8a6a40', roof: '#d8b860', roofDark: '#a88a3c', roofLight: '#f0d888', chimney: false, H: 58, floors: 1 },
+  { wall: P.wall, wallDark: P.wallDark, roof: P.roof, roofDark: P.roofDark, roofLight: P.roofLight, chimney: true, H: 64, floors: 1 },
+  { wall: '#a8a8b4', wallDark: '#7a7a88', roof: '#4a6aa8', roofDark: '#344c80', roofLight: '#6a8ac8', chimney: true, H: 68, floors: 1 },
+  { wall: '#e8dcc8', wallDark: '#b8a890', roof: '#3f8a52', roofDark: '#2c6a3c', roofLight: '#5aaa6c', chimney: true, H: 84, floors: 2 },
+];
+function house(tier = 1): PixelCanvas {
+  const st = HOUSE_STYLE[tier] ?? HOUSE_STYLE[1];
   const W = 64;
-  const H = 64;
+  const H = st.H;
   const pc = new PixelCanvas(W, H);
-  const wallTop = 28;
+  const wallTop = H - 36 - (st.floors - 1) * 18;
   // dinding
-  pc.rect(2, wallTop, W - 4, H - wallTop, P.wall);
-  for (let y = wallTop + 3; y < H; y += 4) pc.rect(2, y, W - 4, 1, P.wallDark);
-  pc.rect(2, wallTop, 2, H - wallTop, P.wallDark).rect(W - 4, wallTop, 2, H - wallTop, P.wallDark);
+  pc.rect(2, wallTop, W - 4, H - wallTop, st.wall);
+  if (tier === 2) {
+    for (let y = wallTop + 2; y < H; y += 5) for (let x = 2 + ((y / 5) % 2 ? 0 : 4); x < W - 2; x += 8) pc.rect(x, y, 1, 4, st.wallDark).rect(x, y + 4, 8, 1, st.wallDark);
+  } else for (let y = wallTop + 3; y < H; y += 4) pc.rect(2, y, W - 4, 1, st.wallDark);
+  pc.rect(2, wallTop, 2, H - wallTop, st.wallDark).rect(W - 4, wallTop, 2, H - wallTop, st.wallDark);
   // atap
   for (let y = 0; y < wallTop + 2; y++) {
     const inset = Math.max(0, 12 - Math.floor(y / 2));
-    pc.rect(inset, y + 2, W - inset * 2, 1, y % 4 === 3 ? P.roofDark : P.roof);
+    pc.rect(inset, y + 2, W - inset * 2, 1, y % 4 === 3 ? st.roofDark : st.roof);
   }
-  pc.rect(0, wallTop, W, 2, P.roofDark);
-  for (let y = 4; y < wallTop; y += 4) for (let x = (y / 4) % 2 ? 3 : 7; x < W; x += 8) pc.set(x, y + 2, P.roofLight);
-  // cerobong
-  pc.rect(46, 0, 7, 10, '#9b8f86').rect(46, 0, 7, 2, '#6f655e').rect(51, 2, 2, 8, '#7d726b');
+  pc.rect(0, wallTop, W, 2, st.roofDark);
+  for (let y = 4; y < wallTop; y += 4) for (let x = (y / 4) % 2 ? 3 : 7; x < W; x += 8) pc.set(x, y + 2, st.roofLight);
+  if (st.chimney) pc.rect(46, 0, 7, 10, '#9b8f86').rect(46, 0, 7, 2, '#6f655e').rect(51, 2, 2, 8, '#7d726b');
   // pintu (kolom tile ke-3, x 32..47)
-  pc.rect(34, 44, 12, 20, P.woodDark).rect(35, 45, 10, 19, P.wood);
-  pc.rect(39, 45, 2, 19, P.woodDark).set(43, 55, P.gold).set(43, 56, P.gold);
-  pc.rect(33, 42, 14, 2, P.woodDark);
+  pc.rect(34, H - 20, 12, 20, P.woodDark).rect(35, H - 19, 10, 19, P.wood);
+  pc.rect(39, H - 19, 2, 19, P.woodDark).set(43, H - 9, P.gold).set(43, H - 8, P.gold);
+  pc.rect(33, H - 22, 14, 2, P.woodDark);
   // jendela
-  pc.rect(8, 36, 16, 12, P.cream).rect(10, 38, 12, 8, P.glass).rect(15, 38, 2, 8, P.cream).rect(10, 41, 12, 1, P.cream);
-  pc.rect(10, 38, 4, 2, P.white);
-  pc.rect(7, 48, 18, 2, P.woodDark);
-  // pot bunga
-  pc.rect(9, 50, 14, 3, P.roofDark).set(11, 49, '#f39ac0').set(15, 49, '#f7d04a').set(19, 49, '#f39ac0');
+  const win = (x: number, y: number) => {
+    pc.rect(x, y, 16, 12, P.cream).rect(x + 2, y + 2, 12, 8, P.glass).rect(x + 7, y + 2, 2, 8, P.cream).rect(x + 2, y + 5, 12, 1, P.cream);
+    pc.rect(x + 2, y + 2, 4, 2, P.white);
+  };
+  if (tier === 0) pc.rect(10, H - 26, 12, 9, P.woodDark).rect(12, H - 24, 8, 5, P.glass);
+  else {
+    win(8, H - 28);
+    pc.rect(7, H - 16, 18, 2, P.woodDark);
+    pc.rect(9, H - 14, 14, 3, P.roofDark).set(11, H - 15, '#f39ac0').set(15, H - 15, '#f7d04a').set(19, H - 15, '#f39ac0');
+  }
+  if (st.floors > 1) {
+    win(8, wallTop + 4);
+    win(40, wallTop + 4);
+    pc.rect(2, wallTop + 18, W - 4, 2, st.wallDark);
+  }
   pc.outline(P.outline);
   return pc;
 }
@@ -667,6 +685,90 @@ function iconJunk(i: number): PixelCanvas {
   pc.outline(P.outline);
   return pc;
 }
+function stumpFrame(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  pc.rect(3, 8, 10, 6, P.wood).rect(3, 8, 10, 2, '#d8b080').rect(5, 8, 6, 1, '#b08858').set(8, 9, '#a07040');
+  pc.rect(3, 13, 10, 1, P.woodDark).rect(2, 12, 2, 2, P.woodDark).rect(12, 12, 2, 2, P.woodDark);
+  pc.set(4, 11, P.woodDark).set(10, 12, P.woodDark).rect(12, 6, 2, 2, '#4fae52').set(13, 5, '#7be36a');
+  pc.outline(P.outline);
+  return pc;
+}
+function iconWood(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  for (const [x, y] of [[2, 8], [6, 4], [8, 9]]) {
+    pc.rect(x, y, 7, 4, P.wood).rect(x, y, 7, 1, P.woodLight).disc(x + 6.5, y + 2, 2, '#d8b080').set(x + 6, y + 2, '#a07040');
+  }
+  pc.outline(P.outline);
+  return pc;
+}
+function iconAxe(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  for (let i = 0; i < 10; i++) pc.set(4 + i, 13 - i, P.woodLight).set(5 + i, 13 - i, P.woodDark);
+  pc.rect(9, 2, 4, 6, '#aeb4c0').rect(8, 3, 1, 4, '#aeb4c0').rect(9, 2, 4, 1, '#e6e9ef').rect(12, 3, 1, 5, '#7a808c');
+  pc.outline(P.outline);
+  return pc;
+}
+function iconFood(i: number): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  pc.rect(2, 10, 12, 3, '#f4f0e6').rect(3, 13, 10, 1, '#c8c0b0');
+  const tops = ['#c86a3a', '#4fae52', '#7be36a', '#f7d04a', '#e8a060', '#d0905a'];
+  const c = tops[i % tops.length];
+  pc.disc(8, 8, 4, c).rect(4, 9, 8, 2, c);
+  pc.set(6, 6, '#ffffff').set(10, 8, '#ffffff99');
+  if (i === 0) pc.rect(4, 7, 8, 1, '#5a3a22');
+  pc.outline(P.outline);
+  return pc;
+}
+/** Furnitur: 16 px per petak lebar, tinggi 16 (karpet rata lantai). */
+function furniture(f: FurnitureDef): PixelCanvas {
+  const W = 16 * f.w;
+  const pc = new PixelCanvas(W, 16);
+  const c = f.color;
+  const a = f.accent;
+  switch (f.id) {
+    case 'kasur':
+      pc.rect(1, 4, W - 2, 11, P.woodDark).rect(2, 5, W - 4, 9, c).rect(2, 5, 9, 9, '#ffffff').rect(12, 6, W - 14, 8, a).rect(12, 6, W - 14, 1, '#7a9ad8');
+      break;
+    case 'meja':
+      pc.rect(1, 5, W - 2, 4, c).rect(1, 5, W - 2, 1, '#c09060').rect(2, 9, 2, 6, a).rect(W - 4, 9, 2, 6, a);
+      break;
+    case 'kursi':
+      pc.rect(4, 2, 8, 6, c).rect(4, 8, 8, 2, a).rect(4, 10, 2, 5, a).rect(10, 10, 2, 5, a).rect(5, 3, 6, 1, '#c09060');
+      break;
+    case 'lampu':
+      pc.rect(7, 8, 2, 6, a).rect(4, 14, 8, 1, a).rect(4, 3, 8, 5, c).rect(5, 2, 6, 1, c).rect(5, 4, 2, 2, '#fff8d0');
+      break;
+    case 'karpet':
+      pc.rect(1, 3, W - 2, 11, c).rect(3, 5, W - 6, 7, a).rect(5, 7, W - 10, 3, c);
+      break;
+    case 'tanamanpot':
+    case 'potbunga':
+      pc.rect(5, 10, 6, 5, a).rect(4, 10, 8, 1, '#d08a5c');
+      if (f.id === 'tanamanpot') pc.disc(8, 6, 4, c).disc(5, 7, 2, '#3f8a42').disc(11, 5, 2, '#7be36a');
+      else pc.disc(8, 7, 3, '#4fae52').set(6, 5, c).set(10, 6, c).set(8, 4, '#f7d04a').set(5, 8, c);
+      break;
+    case 'rak':
+      pc.rect(2, 1, 12, 14, c).rect(3, 2, 10, 3, '#3c2818').rect(3, 7, 10, 3, '#3c2818').rect(3, 12, 10, 2, '#3c2818');
+      for (let i = 0; i < 5; i++) pc.rect(3 + i * 2, 2, 1, 3, ['#d06a5a', '#5a8ad0', '#e8c070', '#4fae52', '#b070f0'][i]).rect(4 + i * 2, 7, 1, 3, ['#5a8ad0', '#e8c070', '#d06a5a', '#b070f0', '#4fae52'][i]);
+      break;
+    case 'lemari':
+      pc.rect(1, 0, W - 2, 15, c).rect(2, 1, W / 2 - 3, 13, '#a06a3a').rect(W / 2 + 1, 1, W / 2 - 3, 13, '#a06a3a').set(W / 2 - 2, 8, a).set(W / 2 + 1, 8, a);
+      break;
+    case 'bangku':
+      pc.rect(1, 6, W - 2, 3, c).rect(1, 6, W - 2, 1, '#c09060').rect(1, 2, W - 2, 2, c).rect(2, 9, 2, 6, a).rect(W - 4, 9, 2, 6, a).rect(2, 3, 1, 4, a).rect(W - 3, 3, 1, 4, a);
+      break;
+    case 'pagarhias':
+      pc.rect(0, 7, 16, 2, c).rect(0, 11, 16, 2, c).rect(3, 3, 3, 12, c).rect(10, 3, 3, 12, c).rect(3, 3, 3, 1, a).rect(10, 3, 3, 1, a);
+      break;
+    case 'lampupos':
+      pc.rect(7, 4, 2, 11, c).rect(5, 14, 6, 1, c).rect(5, 0, 6, 5, c).rect(6, 1, 4, 3, a);
+      break;
+    default:
+      pc.rect(2, 2, W - 4, 12, c);
+  }
+  pc.outline(P.outline);
+  return pc;
+}
 function bobberFrame(): PixelCanvas {
   const pc = new PixelCanvas(8, 8);
   pc.disc(4, 5, 2.5, '#ffffff').rect(2, 2, 5, 3, '#e05050').set(4, 0, '#e6e9ef').set(4, 1, '#e6e9ef');
@@ -745,7 +847,8 @@ export function generateTextures(scene: Phaser.Scene): void {
     for (const f of FACINGS) for (let i = 0; i < 3; i++) sheet.add(`${prefix}_${f}_${i}`, character(pal, f, i));
 
   sheet.add('tree', tree());
-  sheet.add('house', house());
+  sheet.add('house', house(1));
+  for (let t = 0; t < 4; t++) sheet.add(`house_${t}`, house(t));
   sheet.add('shop', shop());
   sheet.add('bin', shippingBin());
   for (const c of CROPS) {
@@ -780,6 +883,21 @@ export function generateTextures(scene: Phaser.Scene): void {
   FISHING.bobbers.forEach((b, i) => sheet.add(`icon_bobber_${b.id}`, iconBobber(i)));
   FISHING.junk.forEach((j, i) => sheet.add(`icon_junk_${j.id}`, iconJunk(i)));
   sheet.add('bobber', bobberFrame());
+  sheet.add('stump', stumpFrame());
+  sheet.add('icon_wood', iconWood());
+  sheet.add('icon_axe', iconAxe());
+  RECIPES.cooking.forEach((r, i) => sheet.add(`icon_food_${r.id}`, iconFood(i)));
+  for (const f of FURNITURE) {
+    sheet.add(`furn_${f.id}`, furniture(f));
+    // ikon tas: furnitur lebar diperkecil ke 16 px
+    if (f.w === 1) sheet.add(`icon_furn_${f.id}`, furniture(f));
+    else {
+      const big = furniture(f);
+      const ic = new PixelCanvas(16, 16);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) ic.set(x, 4 + Math.floor(y / 2), big.get(x * 2, y));
+      sheet.add(`icon_furn_${f.id}`, ic);
+    }
+  }
   sheet.add('exclaim', exclaimFrame());
   sheet.add('slot', slotFrame(false));
   sheet.add('slot_sel', slotFrame(true));

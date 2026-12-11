@@ -2,7 +2,7 @@
 import { InputSystem } from '../systems/InputSystem';
 import { AudioSystem } from '../systems/AudioSystem';
 import { TimeSystem } from '../systems/TimeSystem';
-import { newGameState, type AnimalState, type GameState, type PenState } from './state';
+import { newGameState, type AnimalState, type GameState, type PenState, type Placed } from './state';
 
 /** Antarmuka minimal sesi online (implementasi di net/NetSession.ts). */
 export interface NetLike {
@@ -26,6 +26,7 @@ export interface NetLike {
   readonly settings: { allowSteal: boolean; exclusiveMin: number };
   /** Item pertahanan tiap kavling. */
   readonly defenses: Record<string, Partial<Record<'scarecrow' | 'fence' | 'dog', boolean>>>;
+  readonly houses: Record<string, PublicHouse>;
   /** Kirim perintah dan tunggu jawaban server ({err, ...}). */
   request(type: string, payload?: Record<string, unknown>): Promise<Record<string, unknown>>;
   /** Pemain lain yang sudah ada saat bergabung. */
@@ -45,7 +46,13 @@ export interface RemoteInfo {
   f: string;
 }
 
-export type ModalName = 'dialog' | 'shop' | 'bag' | 'pause' | 'sleep' | 'book' | null;
+export interface PublicHouse {
+  tier: number;
+  yard: Placed[];
+  visit: boolean;
+}
+
+export type ModalName = 'dialog' | 'shop' | 'bag' | 'pause' | 'sleep' | 'book' | 'house' | null;
 
 export const ctx = {
   state: newGameState() as GameState,

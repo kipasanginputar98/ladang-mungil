@@ -20,6 +20,7 @@ import { button, text } from '../ui/widgets';
 import { chatInput, domFormOpen } from '../ui/DomForm';
 import { FishingOverlay } from '../ui/FishingOverlay';
 import { FishBook } from '../ui/FishBook';
+import { HousePanel, type VisitData } from '../ui/HousePanel';
 import type { Minigame } from '../systems/FishMinigame';
 
 export class UIScene extends Phaser.Scene {
@@ -29,6 +30,8 @@ export class UIScene extends Phaser.Scene {
   private hotbar?: Hotbar;
   private touch?: TouchControls;
   private modal: Modal | null = null;
+  private reopen: (() => void) | null = null;
+  private sizeKey = '';
   private toastY = 0;
   private toasts: Phaser.GameObjects.Text[] = [];
   private area!: Area;
@@ -51,8 +54,8 @@ export class UIScene extends Phaser.Scene {
     this.cleanup = [];
     this.overlay = this.add.rectangle(0, 0, 10, 10, 0x000000, 0).setOrigin(0).setDepth(-10);
     this.build();
-    this.scale.on('resize', this.build, this);
-    this.cleanup.push(() => this.scale.off('resize', this.build, this));
+    this.scale.on('resize', this.onResize, this);
+    this.cleanup.push(() => this.scale.off('resize', this.onResize, this));
 
     const on = (ev: string, fn: (...a: never[]) => void) => {
       bus.on(ev, fn, this);
@@ -65,13 +68,19 @@ export class UIScene extends Phaser.Scene {
     });
     on(EV.TOAST, (msg: string) => this.toast(msg));
     on(EV.OPEN_DIALOG, () => this.openNpcDialog());
-    on(EV.OPEN_SHOP, () => this.open('shop', new ShopPanel(this, this.area, () => this.close())));
-    on(EV.OPEN_BAG, () => this.open('bag', new BagPanel(this, this.area, () => this.close())));
+    on(EV.OPEN_SHOP, () => { this.open('shop', new ShopPanel(this, this.area, () => this.close())); this.reopen = () => bus.emit(EV.OPEN_SHOP); });
+    on(EV.OPEN_BAG, () => { this.open('bag', new BagPanel(this, this.area, () => this.close())); this.reopen = () => bus.emit(EV.OPEN_BAG); });
     on(EV.OPEN_PAUSE, () => this.open('pause', new PauseMenu(this, this.area, () => this.close())));
     on(EV.OPEN_SLEEP, () => this.openSleep());
+    on(EV.OPEN_HOUSE, (visit: VisitData | null) => {
+      this.closeModalSilently();
+      this.open('house', new HousePanel(this, this.area, () => this.close(), visit));
+      this.reopen = () => bus.emit(EV.OPEN_HOUSE, visit);
+    });
     on(EV.OPEN_FISHBOOK, () => {
       this.closeModalSilently();
       this.open('book', new FishBook(this, this.area, () => this.close()));
+      this.reopen = () => bus.emit(EV.OPEN_FISHBOOK);
     });
     on(EV.NEW_DAY, (sum: DaySummary) => this.onNewDay(sum));
     on(EV.FISH_GAME, (g: Minigame | null) => {
@@ -115,7 +124,19 @@ export class UIScene extends Phaser.Scene {
   }
 
   // ---------- layout ----------
+  /** Phaser kadang memicu resize tanpa perubahan ukuran (HP); jangan bangun ulang UI kalau sama. */
+  private onResize(): void {
+    const ins = safeArea();
+    const key = `${this.scale.width}x${this.scale.height}:${ins.top},${ins.bottom},${ins.left},${ins.right}`;
+    if (key === this.sizeKey) return;
+    this.build();
+  }
+
   private build(): void {
+    {
+      const ins0 = safeArea();
+      this.sizeKey = `${this.scale.width}x${this.scale.height}:${ins0.top},${ins0.bottom},${ins0.left},${ins0.right}`;
+    }
     const w = this.scale.width;
     const h = this.scale.height;
     const touch = isTouchDevice();
@@ -127,6 +148,9 @@ export class UIScene extends Phaser.Scene {
     const Tp = ins.top + m;
     const B = h - ins.bottom - m;
 
+    // ukuran layar berubah (rotasi / bilah alamat HP): panel yang sedang terbuka dibuka lagi
+    const reopen = this.modal ? this.reopen : null;
+    const snap = (this.modal as { snapshot?: () => unknown } | null)?.snapshot?.();
     this.closeModalSilently();
     this.fixed.forEach((o) => o.destroy());
     this.fixed = [];
@@ -197,6 +221,10 @@ export class UIScene extends Phaser.Scene {
         .setVisible(!!ctx.net.down);
       if (ctx.net.down) this.netBanner.setText('Koneksi terputus, menyambung ulang...');
       this.fixed.push(this.netBanner);
+    }
+    if (reopen) {
+      reopen();
+      if (snap !== undefined) (this.modal as { restore?: (v: unknown) => void } | null)?.restore?.(snap);
     }
   }
 
@@ -282,6 +310,7 @@ export class UIScene extends Phaser.Scene {
 
   private closeModalSilently(): void {
     this.sleepBox = null;
+    this.reopen = null;
     if (this.modal) {
       this.modal.destroy();
       this.modal = null;

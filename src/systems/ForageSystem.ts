@@ -6,14 +6,15 @@ import { addItem, canFit, removeAt, selectedSlot } from './InventorySystem';
 import { dayKeyOf, type Rand } from './MiningSystem';
 import { seasonId } from './TimeSystem';
 
-const WALKABLE = new Set(['.', ',', '"']);
+const WALKABLE = new Set(['.', ',', '"', ':']);
+const RESERVED = new Set([...MAP.objects.stumps, ...MAP.objects.posts].map((p) => `${p.x},${p.y}`));
 
 /** Petak rumput di tiap area tanaman liar (dihitung sekali). */
 const CANDIDATES: { x: number; y: number }[][] = MAP.objects.forage.map((a) => {
   const out: { x: number; y: number }[] = [];
   for (const r of a.rects)
     for (let y = r.y; y < r.y + r.h; y++)
-      for (let x = r.x; x < r.x + r.w; x++) if (WALKABLE.has(MAP.ground[y]?.[x] ?? '')) out.push({ x, y });
+      for (let x = r.x; x < r.x + r.w; x++) if (WALKABLE.has(MAP.ground[y]?.[x] ?? '') && !RESERVED.has(`${x},${y}`)) out.push({ x, y });
   return out;
 });
 
