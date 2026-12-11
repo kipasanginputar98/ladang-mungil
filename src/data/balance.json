@@ -19,7 +19,8 @@
     { "id": "can", "qty": 1 },
     { "id": "basket", "qty": 1 },
     { "id": "seed_lobak", "qty": 8 },
-    { "id": "seed_tomat", "qty": 3 }
+    { "id": "seed_tomat", "qty": 3 },
+    { "id": "pickaxe", "qty": 1 }
   ],
   "hotbarSize": 9,
   "bagSize": 18,

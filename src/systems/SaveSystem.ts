@@ -19,6 +19,15 @@ export interface SaveEnvelope {
 const MIGRATIONS: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {
   // v1 -> v2: fitur beternak. Save lama mendapat kandang kosong level 1.
   1: (s) => ({ ...s, animals: [], pen: { level: 0, feed: 0 } }),
+  // v2 -> v3: menambang. Save lama mendapat beliung level 1 di slot kosong pertama.
+  2: (s) => {
+    const inv = ((s.inventory as unknown[]) ?? []).slice();
+    if (!inv.some((x) => (x as { id?: string } | null)?.id === 'pickaxe')) {
+      const i = inv.findIndex((x) => !x);
+      if (i >= 0) inv[i] = { id: 'pickaxe', qty: 1 };
+    }
+    return { ...s, inventory: inv, pickaxe: 1 };
+  },
 };
 
 function migrate(env: SaveEnvelope): SaveEnvelope {

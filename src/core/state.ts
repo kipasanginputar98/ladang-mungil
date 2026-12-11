@@ -26,6 +26,19 @@ export interface Plot {
   crop: CropState | null;
 }
 
+export interface MineState {
+  /** Kunci hari game saat batu dibuat (tahun-musim-hari). */
+  day: string;
+  /** indeks titik di map.objects.cave.spots -> batu urat yang tersisa */
+  nodes: Record<string, { ore: string; hp: number }>;
+}
+
+export interface ForageState {
+  day: string;
+  /** "x,y" -> id tanaman liar (forage.json) */
+  items: Record<string, string>;
+}
+
 export interface AnimalState {
   uid: string;
   kind: string; // id di animals.json
@@ -67,6 +80,12 @@ export interface GameState {
   region?: string;
   /** Nama pemilik tiap kavling (online). */
   owners?: Record<string, string>;
+  /** Level beliung (1-4). Tidak ada = 1. */
+  pickaxe?: number;
+  /** Batu urat di gua (per pemain), dibuat ulang tiap pagi. */
+  mine?: MineState;
+  /** Tanaman liar di luar ladang (online: bersama satu room). */
+  forage?: ForageState;
   /** Mode online: item pertahanan kebun milik pemain ini. */
   defense?: Partial<Record<'scarecrow' | 'fence' | 'dog', boolean>>;
 }

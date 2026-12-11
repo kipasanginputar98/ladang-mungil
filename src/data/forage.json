@@ -1,0 +1,10 @@
+{
+  "_doc": "Tanaman liar di luar ladang. Muncul lagi tiap pagi sesuai musim, maksimal perArea per area (lihat map.json objects.forage). energy = tambahan energi kalau dimakan (pilih di hotbar lalu tekan aksi).",
+  "perArea": 4,
+  "items": [
+    { "id": "bunga", "name": "Bunga Liar", "sellPrice": 15, "seasons": ["semi", "panas"], "color": "#f39ac0", "accent": "#fff6e0" },
+    { "id": "herbal", "name": "Daun Herbal", "sellPrice": 25, "seasons": ["semi", "dingin"], "energy": 15, "color": "#4caf50", "accent": "#a5e07a" },
+    { "id": "beri", "name": "Buah Beri", "sellPrice": 35, "seasons": ["panas", "gugur"], "color": "#7b3fbf", "accent": "#d0a0ff" },
+    { "id": "jamur", "name": "Jamur Hutan", "sellPrice": 60, "seasons": ["gugur", "dingin"], "color": "#c0603a", "accent": "#f6e2c8" }
+  ]
+}

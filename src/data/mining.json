@@ -1,0 +1,17 @@
+{
+  "_doc": "Menambang di gua. weight = peluang muncul (relatif), hp = jumlah pukulan dengan beliung level 1, level = level beliung minimal. Batu urat muncul lagi tiap pagi. Beliung: pukulan = level beliung.",
+  "energyPerHit": 2,
+  "ores": [
+    { "id": "stone", "name": "Batu", "sellPrice": 5, "weight": 50, "hp": 2, "level": 1, "drop": [1, 2], "color": "#9a9aa6", "shine": "#c9c9d2" },
+    { "id": "copper", "name": "Bijih Tembaga", "sellPrice": 30, "weight": 25, "hp": 4, "level": 1, "drop": [1, 2], "color": "#c8713c", "shine": "#f0a070" },
+    { "id": "iron", "name": "Bijih Besi", "sellPrice": 70, "weight": 14, "hp": 6, "level": 2, "drop": [1, 2], "color": "#8fa3b8", "shine": "#d8e4f0" },
+    { "id": "gold", "name": "Bijih Emas", "sellPrice": 150, "weight": 8, "hp": 8, "level": 3, "drop": [1, 1], "color": "#e8b83a", "shine": "#fff0a0" },
+    { "id": "gem", "name": "Permata", "sellPrice": 400, "weight": 3, "hp": 10, "level": 3, "drop": [1, 1], "color": "#5ad0d8", "shine": "#d8ffff" }
+  ],
+  "pickaxe": [
+    { "level": 1, "name": "Beliung" },
+    { "level": 2, "name": "Beliung Tembaga", "price": 1000, "ore": "copper", "qty": 10 },
+    { "level": 3, "name": "Beliung Besi", "price": 2500, "ore": "iron", "qty": 10 },
+    { "level": 4, "name": "Beliung Emas", "price": 5000, "ore": "gold", "qty": 10 }
+  ]
+}

@@ -10,6 +10,7 @@ import { addItem, canFit, swap } from '../../src/systems/InventorySystem';
 import { regionAtField } from '../../src/systems/RegionSystem';
 import { isRipe } from '../../src/systems/FarmSystem';
 import { applySteal, canSteal, freshLog, rollSteal } from '../../src/systems/StealSystem';
+import { upgradePickaxe } from '../../src/systems/MiningSystem';
 import { DialogRunner } from '../../src/systems/DialogSystem';
 import { sanitizeChat, sanitizeCode, sanitizeName, sanitizePlayerId, sanitizeRoomName } from './sanitize';
 import { RateLimiter } from './rateLimit';
@@ -19,6 +20,7 @@ import {
   catchUp,
   dayKey,
   defenses,
+  ensureDaily,
   clearRegionPlots,
   endWorldDay,
   freeRegion,
@@ -77,6 +79,7 @@ export class FarmRoom extends Room {
     dialog: { perSec: 4, burst: 8 },
     mod: { perSec: 1, burst: 5 },
     steal: { perSec: 0.5, burst: 1 },
+    mine: { perSec: 6, burst: 6 },
   });
   /** Pemain yang dikeluarkan pemilik: id -> boleh masuk lagi setelah waktu ini. */
   private kicked = new Map<string, number>();
@@ -104,6 +107,7 @@ export class FarmRoom extends Room {
       this.world = newWorld(makeCode(), sanitizeRoomName(options.roomName), isPrivate, max, pw ? hashPassword(pw) : null);
       this.applySettings(options);
     }
+    ensureDaily(this.world);
     this.roomId = this.world.code;
     this.maxClients = this.world.maxClients;
     if (this.world.isPrivate) await this.setPrivate(true);
@@ -158,6 +162,7 @@ export class FarmRoom extends Room {
       }
       p = newPlayer(a.id, a.name, Object.keys(this.world.players).length % 4, region);
       this.world.players[a.id] = p;
+      ensureDaily(this.world);
       this.broadcast('owners', { owners: publicWorld(this.world).owners, herds: herds(this.world) }, { except: client });
     }
     if (!this.world.ownerId) this.world.ownerId = a.id;
@@ -390,6 +395,8 @@ export class FarmRoom extends Room {
     }
     const sel = Number(m?.sel);
     if (Number.isInteger(sel) && sel >= 0 && sel < BALANCE.hotbarSize) l.p.selected = sel;
+    if (l.p.inventory[l.p.selected]?.id === 'pickaxe' && !this.limiter.allow(c.sessionId, 'mine'))
+      return c.send('outcome', { rid: m.rid, tx, ty, o: { t: 'fail', msg: 'Pelan-pelan...' }, area: this.area(tx, ty) });
     const reg = regionAtField(tx, ty);
     if (reg && reg.id !== l.p.region && isRipe(view(this.world, l.p), tx, ty)) return this.onSteal(l, tx, ty, m.rid);
     const v = view(this.world, l.p);
@@ -403,8 +410,10 @@ export class FarmRoom extends Room {
     if (o.t === 'fail' || o.t === 'toast' || o.t === 'none') fix.herd = this.herdOf(l.p);
     c.send('outcome', fix);
     // kabari pemain lain: efek visual + perubahan dunia
+    if (o.t === 'forage') this.broadcast('wild', { forage: this.world.forage }, { except: c });
     if (o.t !== 'fail' && o.t !== 'none' && o.t !== 'toast') {
-      this.broadcast('fx', { sid: c.sessionId, tx, ty, o }, { except: c });
+      // batu urat milik masing-masing pemain: efek tambang tidak dikirim ke pemain lain
+      if (o.t !== 'mine' && o.t !== 'eat') this.broadcast('fx', { sid: c.sessionId, tx, ty, o }, { except: c });
       const plots = this.diffArea(tx, ty, before);
       if (Object.keys(plots).length) this.broadcast('plots', plots, { except: c });
       if (o.t === 'animal' || o.t === 'trough') this.broadcast('herd', this.herdOf(l.p));
@@ -472,6 +481,9 @@ export class FarmRoom extends Room {
         break;
       case 'upgrade':
         err = upgradePen(v);
+        break;
+      case 'upgradePick':
+        err = upgradePickaxe(v);
         break;
       case 'buyDefense': {
         const d = ONLINE.defense.find((x) => x.id === id);

@@ -8,13 +8,15 @@ import { buy, sellAt, shopStock } from '../systems/EconomySystem';
 import { buyAnimal, nextPenUpgrade, penCapacity, upgradePen } from '../systems/AnimalSystem';
 import { ANIMALS, FEED, ONLINE } from '../data';
 import { seasonName } from '../systems/TimeSystem';
+import { nextPickaxe, pickaxeDef, upgradePickaxe } from '../systems/MiningSystem';
+import { countItem } from '../systems/InventorySystem';
 import { ListMenu, type ListItem } from './ListMenu';
 import type { Area, Modal } from './Modal';
 import { button, panel, text, type Button } from './widgets';
 
 type Tab = 'buy' | 'animal' | 'tools' | 'sell';
-/** Tab 'Alat' (pertahanan kebun) hanya ada di mode online. */
-const tabsNow = (): Tab[] => (ctx.net ? ['buy', 'animal', 'tools', 'sell'] : ['buy', 'animal', 'sell']);
+/** Tab 'Alat': upgrade beliung (+ pertahanan kebun di mode online). */
+const tabsNow = (): Tab[] => ['buy', 'animal', 'tools', 'sell'];
 
 export class ShopPanel implements Modal {
   private container: Phaser.GameObjects.Container;
@@ -107,7 +109,22 @@ export class ShopPanel implements Modal {
       );
     } else if (this.tab === 'tools') {
       const own = st.defense ?? {};
-      items = ONLINE.defense.map((d) => ({
+      const next = nextPickaxe(st);
+      const pick: ListItem = next
+        ? {
+            label: `${next.name} (${next.qty} ${ITEMS[`ore_${next.ore}`].name.replace('Bijih ', '')} ${countItem(st, `ore_${next.ore}`)}/${next.qty})`,
+            right: `${next.price}G`,
+            icon: 'icon_pickaxe',
+            enabled: st.gold >= (next.price ?? 0) && countItem(st, `ore_${next.ore}`) >= (next.qty ?? 0),
+            onSelect: () => {
+              const err = net(upgradePickaxe(st), { op: 'upgradePick' });
+              fail(err);
+              if (!err) bus.emit(EV.TOAST, `Beliung naik ke level ${st.pickaxe}. Pukulan lebih kuat!`);
+            },
+          }
+        : { label: `${pickaxeDef(st).name} (level tertinggi)`, icon: 'icon_pickaxe', enabled: false, onSelect: () => {} };
+      items = [pick];
+      if (ctx.net) items.push(...ONLINE.defense.map((d) => ({
         label: own[d.id] ? `${d.name} ✓` : d.name,
         right: own[d.id] ? 'terpasang' : `${d.price}G`,
         enabled: !own[d.id] && st.gold >= d.price,
@@ -120,7 +137,7 @@ export class ShopPanel implements Modal {
           bus.emit(EV.TOAST, `${d.name} terpasang. ${d.desc}`);
           this.rebuild();
         },
-      }));
+      })));
     } else if (this.tab === 'buy') {
       const stock = shopStock(st);
       items = stock.map((d) => ({

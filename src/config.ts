@@ -1,6 +1,6 @@
 export const TILE = 16;
 export const GAME_TITLE = 'Ladang Mungil';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const SAVE_SLOTS = 3;
 
 /** Indeks tile di tileset yang digenerate (lihat art/generate.ts). */
@@ -15,8 +15,10 @@ export const T = {
   WATER: 7,
   FENCE_H: 8,
   FENCE_V: 9,
+  CAVE: 10,
+  ROCK: 11,
 } as const;
-export const TILE_COUNT = 10;
+export const TILE_COUNT = 12;
 
 export const CHAR_TO_TILE: Record<string, number> = {
   '.': T.GRASS,
@@ -28,6 +30,8 @@ export const CHAR_TO_TILE: Record<string, number> = {
   '-': T.FENCE_H,
   '|': T.FENCE_V,
   T: T.GRASS,
+  c: T.CAVE,
+  R: T.ROCK,
 };
 
 export const DEPTH = {

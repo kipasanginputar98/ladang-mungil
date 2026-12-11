@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { PixelCanvas, rng, SheetBuilder } from './PixelCanvas';
 import { P } from './palette';
-import { ANIMALS, CROPS, type AnimalDef, type CropDef } from '../data';
+import { ANIMALS, CROPS, FORAGE, MINING, type AnimalDef, type CropDef, type ForageDef, type OreDef } from '../data';
 import { TILE, TILE_COUNT } from '../config';
 
 type Facing = 'down' | 'up' | 'left' | 'right';
@@ -107,6 +107,20 @@ function tileFence(vertical: boolean): PixelCanvas {
   return pc;
 }
 
+function tileCave(): PixelCanvas {
+  const pc = new PixelCanvas(TILE, TILE).fill('#4a4250');
+  speckle(pc, 21, ['#3c3442', '#3c3442', '#5a5262'], 24);
+  return pc;
+}
+
+function tileRock(): PixelCanvas {
+  const pc = new PixelCanvas(TILE, TILE).fill('#2c2532');
+  pc.rect(1, 2, 7, 6, '#5d5468').rect(1, 2, 7, 1, '#7a7086').rect(9, 1, 6, 5, '#544b5e').rect(9, 1, 6, 1, '#71687c');
+  pc.rect(3, 9, 9, 6, '#5d5468').rect(3, 9, 9, 1, '#7a7086').rect(12, 8, 3, 7, '#4c4456');
+  speckle(pc, 22, ['#2c2532'], 8);
+  return pc;
+}
+
 function makeTiles(): HTMLCanvasElement {
   const tiles = [
     grassTile(1),
@@ -119,6 +133,8 @@ function makeTiles(): HTMLCanvasElement {
     tileWater(),
     tileFence(false),
     tileFence(true),
+    tileCave(),
+    tileRock(),
   ];
   const canvas = document.createElement('canvas');
   canvas.width = TILE * TILE_COUNT;
@@ -536,6 +552,58 @@ function iconCrop(c: CropDef): PixelCanvas {
   return pc;
 }
 
+// ---------- Tambang & tanaman liar ----------
+function oreNode(o: OreDef): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  pc.disc(8, 10, 6, '#6e6578').rect(3, 10, 11, 5, '#6e6578').disc(7, 8, 3, '#8a8194');
+  pc.rect(3, 14, 11, 1, '#4c4456');
+  if (o.id !== 'stone') {
+    const spots: [number, number][] = [[5, 9], [10, 8], [8, 12], [11, 12], [6, 13]];
+    for (const [x, y] of spots) pc.rect(x, y, 2, 2, o.color).set(x, y, o.shine);
+  } else pc.set(6, 7, '#b4acbe').set(10, 11, '#4c4456');
+  pc.outline(P.outline);
+  return pc;
+}
+function iconOre(o: OreDef): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  if (o.id === 'gem') {
+    pc.rect(5, 4, 6, 2, o.shine).rect(4, 6, 8, 3, o.color).rect(5, 9, 6, 2, o.color).rect(6, 11, 4, 1, o.color).rect(7, 12, 2, 1, o.color);
+    pc.set(6, 7, '#ffffff').set(7, 6, '#ffffff');
+  } else {
+    pc.disc(8, 9, 5, o.id === 'stone' ? o.color : '#7a7086').disc(7, 8, 2, o.id === 'stone' ? o.shine : '#9a90a6');
+    if (o.id !== 'stone') pc.rect(5, 8, 2, 2, o.color).rect(9, 7, 2, 2, o.color).rect(8, 11, 2, 2, o.color).set(9, 7, o.shine);
+  }
+  pc.outline(P.outline);
+  return pc;
+}
+function iconPickaxe(): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  for (let i = 0; i < 10; i++) pc.set(3 + i, 13 - i, P.woodLight).set(4 + i, 13 - i, P.woodDark);
+  for (let i = 0; i < 7; i++) pc.set(6 + i, 2 + Math.floor(i * 0.3), '#aeb4c0').set(6 + i, 3 + Math.floor(i * 0.3), '#7a808c');
+  pc.rect(12, 3, 2, 6, '#aeb4c0').set(13, 9, '#7a808c').rect(5, 2, 2, 2, '#e6e9ef');
+  pc.outline(P.outline);
+  return pc;
+}
+function forageSprite(f: ForageDef): PixelCanvas {
+  const pc = new PixelCanvas(16, 16);
+  if (f.id === 'jamur') {
+    pc.rect(7, 9, 2, 5, f.accent).disc(8, 8, 4, f.color).rect(4, 8, 9, 1, f.color);
+    pc.set(6, 6, f.accent).set(9, 7, f.accent);
+    pc.rect(11, 11, 1, 3, f.accent).disc(11.5, 10.5, 2, f.color);
+  } else if (f.id === 'beri') {
+    pc.disc(8, 9, 5, P.leafDark).disc(7, 8, 3, '#3f9a45');
+    for (const [x, y] of [[5, 8], [9, 7], [10, 11], [6, 11]] as [number, number][]) pc.rect(x, y, 2, 2, f.color).set(x, y, f.accent);
+  } else if (f.id === 'herbal') {
+    for (let i = 0; i < 5; i++) pc.rect(4 + i * 2, 6 + (i % 2) * 2, 2, 8 - (i % 2) * 2, i % 2 ? f.accent : f.color);
+  } else {
+    pc.rect(7, 8, 1, 6, '#3f9a45').rect(10, 9, 1, 5, '#3f9a45').rect(4, 10, 1, 4, '#3f9a45');
+    for (const [x, y] of [[7, 7], [10, 8], [4, 9]] as [number, number][])
+      pc.set(x, y - 1, f.color).set(x - 1, y, f.color).set(x + 1, y, f.color).set(x, y + 1, f.color).set(x, y, f.accent);
+  }
+  pc.outline(P.outline);
+  return pc;
+}
+
 // ---------- UI & efek ----------
 function slotFrame(selected: boolean): PixelCanvas {
   const pc = new PixelCanvas(20, 20);
@@ -602,6 +670,15 @@ export function generateTextures(scene: Phaser.Scene): void {
   sheet.add('icon_hoe', iconHoe());
   sheet.add('icon_can', iconCan());
   sheet.add('icon_basket', iconBasket());
+  sheet.add('icon_pickaxe', iconPickaxe());
+  for (const o of MINING.ores) {
+    sheet.add(`node_${o.id}`, oreNode(o));
+    sheet.add(`icon_ore_${o.id}`, iconOre(o));
+  }
+  for (const f of FORAGE.items) {
+    sheet.add(`wild_${f.id}`, forageSprite(f));
+    sheet.add(`icon_wild_${f.id}`, forageSprite(f));
+  }
   sheet.add('slot', slotFrame(false));
   sheet.add('slot_sel', slotFrame(true));
   sheet.add('cursor', cursorFrame());

@@ -3,6 +3,7 @@
   "tools": [
     { "id": "hoe", "name": "Cangkul", "desc": "Gemburkan tanah ladang.", "energy": 2 },
     { "id": "can", "name": "Penyiram", "desc": "Siram tanah. Isi ulang di kolam.", "energy": 1, "capacity": 20 },
-    { "id": "basket", "name": "Keranjang", "desc": "Panen tanaman matang di sekitar (3x3).", "energy": 0 }
+    { "id": "basket", "name": "Keranjang", "desc": "Panen tanaman matang di sekitar (3x3).", "energy": 0 },
+    { "id": "pickaxe", "name": "Beliung", "desc": "Pecahkan batu di gua (ujung kanan bawah peta).", "energy": 2 }
   ]
 }

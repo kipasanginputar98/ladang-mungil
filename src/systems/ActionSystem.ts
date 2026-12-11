@@ -7,6 +7,8 @@ import { removeAt, selectedSlot } from './InventorySystem';
 import { ship } from './EconomySystem';
 import { fillTrough, interactAnimal, type AnimalInteract } from './AnimalSystem';
 import { fieldDenied, myRegion, ownerName, regionAtField, regionAtPen } from './RegionSystem';
+import { mineHit, spotAt, type Rand } from './MiningSystem';
+import { eatSelected, forageAt, pickForage } from './ForageSystem';
 
 type Rect = { x: number; y: number; w: number; h: number };
 export const inRect = (r: Rect, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
@@ -24,6 +26,10 @@ export type Outcome =
   | { t: 'water'; x: number; y: number }
   | { t: 'plant'; x: number; y: number }
   | { t: 'steal-try'; x: number; y: number }
+  | { t: 'try' }
+  | { t: 'mine'; x: number; y: number; hp: number; broke: boolean; ore: string; drop?: { item: string; qty: number }; msg: string }
+  | { t: 'forage'; x: number; y: number; item: string; msg: string }
+  | { t: 'eat'; item: string; msg: string }
   | { t: 'steal'; x: number; y: number; item: string; msg: string }
   | { t: 'fail'; msg: string }
   | { t: 'toast'; msg: string }
@@ -37,6 +43,10 @@ export interface ActionHints {
   playerTile: { x: number; y: number };
   /** Server tidak membuka UI: rumah/kios/NPC diabaikan. */
   serverSide?: boolean;
+  /** Client mode online: aksi dengan hasil acak/bersama (tambang, tanaman liar) menunggu server. */
+  online?: boolean;
+  /** Sumber angka acak (server). Default Math.random. */
+  rand?: Rand;
 }
 
 /** Palung kandang kavling mana pun (untuk tabrakan). */
@@ -50,7 +60,7 @@ export function isTrough(tx: number, ty: number): boolean {
 /** Petak di dunia yang tidak bisa diinjak (pohon, air, pagar, bangunan). */
 export function isBlocked(tx: number, ty: number): boolean {
   const ch = MAP.ground[ty]?.[tx];
-  if (!ch || ch === 'T' || ch === '~' || ch === '-' || ch === '|') return true;
+  if (!ch || ch === 'T' || ch === '~' || ch === '-' || ch === '|' || ch === 'R') return true;
   const { house, shop, bin } = MAP.objects;
   if (inRect(house, tx, ty) || inRect(shop, tx, ty)) return true;
   if (REGIONS.some((r) => r.pen.barn && inRect(r.pen.barn, tx, ty))) return true;
@@ -78,7 +88,7 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
     const sel = selectedSlot(s);
     const kind = sel ? ITEMS[sel.id]?.kind : null;
     const msg = ship(s, s.selected);
-    return { t: 'ship', ok: kind === 'crop' || kind === 'product', msg };
+    return { t: 'ship', ok: kind === 'crop' || kind === 'product' || kind === 'ore' || kind === 'forage', msg };
   }
   if (isTrough(tx, ty)) {
     const owner = regionAtPen(tx, ty);
@@ -96,6 +106,26 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
 
   const slot = selectedSlot(s);
   const def = slot ? ITEMS[slot.id] : null;
+
+  const waitServer = h.online && !h.serverSide;
+  // tanaman liar: tangan kosong atau alat apa pun
+  if (forageAt(s, tx, ty)) {
+    if (waitServer) return { t: 'try' };
+    const r = pickForage(s, tx, ty);
+    return r.ok ? { t: 'forage', x: tx, y: ty, item: r.item, msg: r.msg } : { t: 'fail', msg: r.msg };
+  }
+  // batu urat di gua
+  if (def?.id === 'pickaxe') {
+    const i = spotAt(tx, ty);
+    if (i < 0) return { t: 'none' };
+    const node = s.mine?.nodes[i];
+    if (!node) return { t: 'fail', msg: 'Batunya sudah pecah. Muncul lagi besok pagi.' };
+    if (waitServer) return { t: 'try' };
+    const ore = node.ore;
+    const r = mineHit(s, tx, ty, h.rand ?? Math.random);
+    if (!r.ok) return r.msg ? { t: 'fail', msg: r.msg } : { t: 'none' };
+    return { t: 'mine', x: tx, y: ty, hp: r.hp, broke: r.broke, ore, drop: r.drop, msg: r.msg };
+  }
 
   if (MAP.ground[ty]?.[tx] === '~') {
     if (def?.id !== 'can') return { t: 'none' };
@@ -124,6 +154,10 @@ export function resolveAction(s: GameState, tx: number, ty: number, h: ActionHin
     return { t: 'harvest', tiles };
   }
 
+  if (def?.kind === 'forage') {
+    const r = eatSelected(s);
+    if (r) return r.ok ? { t: 'eat', item: r.item, msg: r.msg } : { t: 'fail', msg: r.msg };
+  }
   if (!def) return { t: 'none' };
   // ladang kavling orang lain: tidak boleh dicangkul / disiram / ditanami
   if ((def.id === 'hoe' || def.id === 'can' || def.kind === 'seed') && isField(tx, ty)) {

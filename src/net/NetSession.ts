@@ -4,7 +4,7 @@
 import { Client, type Room } from '@colyseus/sdk';
 import { ctx, type NetLike, type RemoteInfo } from '../core/ctx';
 import { bus, EV } from '../core/events';
-import type { AnimalState, GameState, PenState, Plot, Slot } from '../core/state';
+import type { AnimalState, ForageState, GameState, MineState, PenState, Plot, Slot } from '../core/state';
 import type { DaySummary } from '../systems/DaySystem';
 import { playerId, playerName, serverUrl, setLastRoom } from './config';
 
@@ -35,6 +35,7 @@ interface WorldMsg {
   herds: Record<string, Herd>;
   settings: RoomSettings;
   defenses: Record<string, Defense>;
+  forage: ForageState;
 }
 
 interface MeMsg {
@@ -52,6 +53,8 @@ interface MeMsg {
   animals: AnimalState[];
   pen: PenState;
   defense: Defense;
+  pickaxe: number;
+  mine: MineState;
 }
 
 export interface Pos {
@@ -239,6 +242,7 @@ export class NetSession implements NetLike {
     this.herds = w.herds;
     this.settings = w.settings;
     this.defenses = w.defenses ?? {};
+    s.forage = w.forage;
   }
 
   private applyMe(me: MeMsg): void {
@@ -256,6 +260,9 @@ export class NetSession implements NetLike {
     s.animals = me.animals;
     s.pen = me.pen;
     s.defense = me.defense;
+    s.pickaxe = me.pickaxe;
+    s.mine = me.mine;
+    bus.emit(EV.NET_WILD);
   }
 
   /** Permintaan yang menunggu jawaban 'res' dari server (menu pemilik room). */
@@ -336,7 +343,8 @@ export class NetSession implements NetLike {
     r.onMessage('outcome', (m: { rid: number; tx: number; ty: number; o: { t: string; msg?: string }; area: Record<string, Plot | null>; herd?: Herd & { region: string } }) => {
       const p = this.pending.get(m.rid);
       this.pending.delete(m.rid);
-      if (m.o.t === 'steal') bus.emit(EV.NET_FX, this.sid, m.tx, m.ty, m.o);
+      // hasil acak / bersama yang tidak diprediksi client: selalu tampilkan efeknya
+      if (m.o.t === 'steal' || m.o.t === 'mine' || m.o.t === 'forage') bus.emit(EV.NET_FX, this.sid, m.tx, m.ty, m.o);
       else if (p) {
         if (!PREDICT_OK(m.o.t) && PREDICT_OK(p.predicted)) bus.emit(EV.NET_FAIL, m.o);
         else if (PREDICT_OK(m.o.t) && !PREDICT_OK(p.predicted)) bus.emit(EV.NET_FX, this.sid, m.tx, m.ty, m.o);
@@ -378,6 +386,10 @@ export class NetSession implements NetLike {
         bus.emit(EV.ANIMALS_CHANGED);
       }),
     );
+    r.onMessage('wild', (m: { forage: ForageState }) => {
+      this.s.forage = m.forage;
+      bus.emit(EV.NET_WILD);
+    });
     r.onMessage('defenses', (m: Record<string, Defense>) => {
       this.defenses = m;
       bus.emit(EV.ANIMALS_CHANGED);

@@ -54,5 +54,6 @@ export const EV = {
   NET_SLEEPERS: 'net-sleepers', // (asleep, total)
   NET_CHAT: 'net-chat', // ({name?, text, sys?})
   NET_STATUS: 'net-status', // ('drop' | 'ok' | 'lost', pesan?)
+  NET_WILD: 'net-wild', // batu urat / tanaman liar berubah
   NET_FAIL: 'net-fail', // (outcome) server menolak aksi yang sudah diprediksi berhasil
 } as const;

@@ -19,6 +19,8 @@ import { getPlot, isField } from '../systems/FarmSystem';
 import { inRect, resolveAction, isBlocked, type ActionHints, type Outcome } from '../systems/ActionSystem';
 import { select, HOTBAR } from '../systems/InventorySystem';
 import { endDay } from '../systems/DaySystem';
+import { refreshMine } from '../systems/MiningSystem';
+import { refreshForage } from '../systems/ForageSystem';
 import { saveGame } from '../systems/SaveSystem';
 import { SLOT_ACTIONS } from '../systems/InputSystem';
 import { worldZoom } from '../ui/layout';
@@ -32,6 +34,8 @@ export class FarmScene extends Phaser.Scene {
   private troughImgs = new Map<string, Phaser.GameObjects.Image>();
   private regionLabels = new Map<string, Phaser.GameObjects.Text>();
   private cropSprites = new Map<string, Phaser.GameObjects.Image>();
+  /** Batu urat di gua dan tanaman liar ("x,y" -> sprite). */
+  private wildSprites = new Map<string, Phaser.GameObjects.Image>();
   private cursor!: Phaser.GameObjects.Image;
   private target = { x: 0, y: 0 };
   private stepTimer = 0;
@@ -48,6 +52,7 @@ export class FarmScene extends Phaser.Scene {
   create(): void {
     const s = ctx.state;
     this.cropSprites.clear();
+    this.wildSprites.clear();
     this.cleanup = [];
     this.remotes.clear();
     const net = ctx.net;
@@ -62,7 +67,7 @@ export class FarmScene extends Phaser.Scene {
     const tileset = map.addTilesetImage('tiles', 'tiles', TILE, TILE, 0, 0)!;
     this.layer = map.createLayer(0, tileset, 0, 0) as Phaser.Tilemaps.TilemapLayer;
     this.layer.setDepth(DEPTH.GROUND);
-    this.layer.setCollision([T.WATER, T.FENCE_H, T.FENCE_V]);
+    this.layer.setCollision([T.WATER, T.FENCE_H, T.FENCE_V, T.ROCK]);
     const W = MAP.width * TILE;
     const H = MAP.height * TILE;
     this.physics.world.setBounds(0, 0, W, H);
@@ -138,6 +143,27 @@ export class FarmScene extends Phaser.Scene {
     this.animals = [];
     this.syncAnimals();
 
+    // ---- gua & tanaman liar ----
+    const cave = MAP.objects.cave;
+    this.add
+      .text(cave.label.x * TILE + TILE / 2, cave.label.y * TILE + 12, 'Gua Tambang', {
+        fontFamily: 'monospace',
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#e6e0f0',
+        backgroundColor: '#3a3242',
+        padding: { x: 2, y: 1 },
+        resolution: Math.max(2, this.cameras.main.zoom * 2),
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(DEPTH.WORLD + cave.label.y * TILE + 12);
+    if (!net) {
+      // offline: batu & tanaman liar dibuat di perangkat (save lama / game baru)
+      refreshMine(s, Math.random);
+      s.forage = refreshForage(s, s.forage, Math.random);
+    }
+    this.syncWild();
+
     // ---- tanah & tanaman dari save ----
     for (let y = 0; y < MAP.height; y++) for (let x = 0; x < MAP.width; x++) if (isField(x, y)) this.refreshTile(x, y);
 
@@ -204,6 +230,7 @@ export class FarmScene extends Phaser.Scene {
       on(EV.NET_FAIL, (o: Outcome) => {
         if (o.t === 'fail' || o.t === 'toast') this.fail(o.msg);
       });
+      on(EV.NET_WILD, () => this.syncWild());
       on(EV.NET_PLOTS, (keys: string[]) => {
         for (const k of keys) {
           const [x, y] = k.split(',').map(Number);
@@ -463,6 +490,7 @@ export class FarmScene extends Phaser.Scene {
       npcNear: this.npcAt(tx, ty),
       animalUid: inPen ? (this.animalAt(tx, ty)?.uid ?? null) : null,
       playerTile: pt,
+      online: !!ctx.net,
     };
     const { house, shop } = MAP.objects;
     if (hints.npcNear) return this.applyOutcome({ t: 'npc' }, tx, ty);
@@ -555,7 +583,41 @@ export class FarmScene extends Phaser.Scene {
         tool();
         break;
       case 'steal-try':
+      case 'try':
         tool();
+        break;
+      case 'mine': {
+        const mx = o.x * TILE + TILE / 2;
+        const my = o.y * TILE + TILE / 2;
+        tool();
+        ctx.audio.play(o.broke ? 'harvest' : 'hoe');
+        this.burst(mx, my, 0x9a90a6, o.broke ? 14 : 6, 'px', o.broke ? 14 : 8);
+        const img = this.wildSprites.get(`${o.x},${o.y}`);
+        if (img && !o.broke) this.tweens.add({ targets: img, x: img.x + 1, duration: 40, yoyo: true, repeat: 1 });
+        if (o.broke && o.drop) {
+          if (mine) this.flyIcon(mx, my - 6, `icon_${o.drop.item}`);
+          this.floatText(mx, my - 10, o.msg, '#e6e0f0');
+        }
+        this.syncWild();
+        break;
+      }
+      case 'forage': {
+        const fx = o.x * TILE + TILE / 2;
+        const fy = o.y * TILE + TILE / 2;
+        ctx.audio.play('harvest');
+        this.burst(fx, fy - 4, 0xc8f0a0, 8, 'px', 10);
+        if (mine) this.flyIcon(fx, fy - 6, `icon_${o.item}`);
+        this.floatText(fx, fy - 10, o.msg, '#e8ffd0');
+        // tanaman diambil (oleh siapa pun): hapus sprite
+        if (ctx.state.forage) delete ctx.state.forage.items[`${o.x},${o.y}`];
+        this.syncWild();
+        break;
+      }
+      case 'eat':
+        ctx.audio.play('plant');
+        if (mine) this.toast(o.msg);
+        bus.emit(EV.STATE_CHANGED);
+        bus.emit(EV.INVENTORY_CHANGED);
         break;
       case 'steal': {
         const sx = o.x * TILE + TILE / 2;
@@ -638,6 +700,32 @@ export class FarmScene extends Phaser.Scene {
   private redrawWorld(): void {
     for (let y = 0; y < MAP.height; y++) for (let x = 0; x < MAP.width; x++) if (isField(x, y)) this.refreshTile(x, y);
     this.syncAnimals();
+    this.syncWild();
+  }
+
+  /** Samakan sprite batu urat (milik pemain ini) dan tanaman liar dengan state. */
+  private syncWild(): void {
+    const s = ctx.state;
+    const want = new Map<string, string>();
+    MAP.objects.cave.spots.forEach((p, i) => {
+      const n = s.mine?.nodes[i];
+      if (n) want.set(`${p.x},${p.y}`, `node_${n.ore}`);
+    });
+    for (const [k, id] of Object.entries(s.forage?.items ?? {})) want.set(k, `wild_${id}`);
+    for (const [k, img] of this.wildSprites)
+      if (want.get(k) !== img.frame.name) {
+        img.destroy();
+        this.wildSprites.delete(k);
+      }
+    for (const [k, frame] of want) {
+      if (this.wildSprites.has(k)) continue;
+      const [x, y] = k.split(',').map(Number);
+      const img = this.add
+        .image(x * TILE + TILE / 2, y * TILE + TILE, 'atlas', frame)
+        .setOrigin(0.5, 1)
+        .setDepth(DEPTH.WORLD + y * TILE + TILE - 2);
+      this.wildSprites.set(k, img);
+    }
   }
 
   /** Keadaan penuh dari server (setelah sambung ulang). */
@@ -717,6 +805,9 @@ export class FarmScene extends Phaser.Scene {
     cam.once('camerafadeoutcomplete', () => {
       const s = ctx.state;
       const sum = endDay(s, fainted);
+      refreshMine(s, Math.random);
+      s.forage = refreshForage(s, s.forage, Math.random);
+      this.syncWild();
       for (let y = 0; y < MAP.height; y++) for (let x = 0; x < MAP.width; x++) if (isField(x, y)) this.refreshTile(x, y);
       this.player.setPosition(s.player.x * TILE + TILE / 2, s.player.y * TILE + TILE - 1);
       this.player.face('down');

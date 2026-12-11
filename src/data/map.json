@@ -10,7 +10,9 @@
     "~": "air",
     "-": "pagar horizontal",
     "|": "pagar vertikal",
-    "T": "pohon"
+    "T": "pohon",
+    "c": "lantai gua",
+    "R": "dinding batu"
   },
   "ground": [
     "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
@@ -69,12 +71,12 @@
     "T.|-------||----|..==.|-------||----|..T",
     "T.=======================..............T",
     "T.|---=---||-==-|..==..................T",
-    "T.|DDDDDDD||....|..==..................T",
-    "T.|DDDDDDD||....|..==..................T",
-    "T.|DDDDDDD||....|..==..................T",
-    "T.|DDDDDDD||....|..==..................T",
-    "T.|DDDDDDD||....|..==..................T",
-    "T.|-------||----|..==..................T",
+    "T.|DDDDDDD||....|..==.....RRRRRRRRRRRRRT",
+    "T.|DDDDDDD||....|..==.....RcccccccccccRT",
+    "T.|DDDDDDD||....|..==.....ccccccccccccRT",
+    "T.|DDDDDDD||....|..==.....ccccccccccccRT",
+    "T.|DDDDDDD||....|..==.....RcccccccccccRT",
+    "T.|-------||----|..==.....RRRRRRRRRRRRRT",
     "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
   ],
   "objects": {
@@ -444,6 +446,110 @@
           "x": 6,
           "y": 55
         }
+      }
+    ],
+    "cave": {
+      "x": 26,
+      "y": 56,
+      "w": 13,
+      "h": 6,
+      "label": {
+        "x": 29,
+        "y": 55
+      },
+      "spots": [
+        {
+          "x": 27,
+          "y": 57
+        },
+        {
+          "x": 29,
+          "y": 57
+        },
+        {
+          "x": 31,
+          "y": 57
+        },
+        {
+          "x": 33,
+          "y": 57
+        },
+        {
+          "x": 35,
+          "y": 57
+        },
+        {
+          "x": 37,
+          "y": 57
+        },
+        {
+          "x": 27,
+          "y": 60
+        },
+        {
+          "x": 29,
+          "y": 60
+        },
+        {
+          "x": 31,
+          "y": 60
+        },
+        {
+          "x": 33,
+          "y": 60
+        },
+        {
+          "x": 35,
+          "y": 60
+        },
+        {
+          "x": 37,
+          "y": 60
+        }
+      ]
+    },
+    "forage": [
+      {
+        "id": "padang",
+        "name": "Padang bunga",
+        "rects": [
+          {
+            "x": 30,
+            "y": 1,
+            "w": 9,
+            "h": 7
+          }
+        ]
+      },
+      {
+        "id": "kolam",
+        "name": "Tepi kolam",
+        "rects": [
+          {
+            "x": 22,
+            "y": 22,
+            "w": 17,
+            "h": 7
+          }
+        ]
+      },
+      {
+        "id": "selatan",
+        "name": "Lembah selatan",
+        "rects": [
+          {
+            "x": 21,
+            "y": 54,
+            "w": 18,
+            "h": 2
+          },
+          {
+            "x": 21,
+            "y": 56,
+            "w": 4,
+            "h": 6
+          }
+        ]
       }
     ]
   }

@@ -6,6 +6,8 @@ import npcJson from './npc.json';
 import mapJson from './map.json';
 import animalsJson from './animals.json';
 import onlineJson from './online.json';
+import miningJson from './mining.json';
+import forageJson from './forage.json';
 
 export type SeasonId = 'semi' | 'panas' | 'gugur' | 'dingin';
 
@@ -27,7 +29,7 @@ export interface CropDef {
   art: CropArt;
 }
 
-export type ItemKind = 'tool' | 'seed' | 'crop' | 'product' | 'feed';
+export type ItemKind = 'tool' | 'seed' | 'crop' | 'product' | 'feed' | 'ore' | 'forage';
 
 export interface ItemDef {
   id: string;
@@ -42,7 +44,41 @@ export interface ItemDef {
   energy: number;
   capacity?: number;
   cropId?: string;
+  /** Tambahan energi kalau dimakan (tanaman liar tertentu). */
+  eatEnergy?: number;
 }
+
+export interface OreDef {
+  id: string;
+  name: string;
+  sellPrice: number;
+  weight: number;
+  hp: number;
+  level: number;
+  drop: [number, number];
+  color: string;
+  shine: string;
+}
+export interface PickaxeDef {
+  level: number;
+  name: string;
+  price?: number;
+  ore?: string;
+  qty?: number;
+}
+export const MINING = miningJson as unknown as { energyPerHit: number; ores: OreDef[]; pickaxe: PickaxeDef[] };
+export const ORE_BY_ID: Record<string, OreDef> = Object.fromEntries(MINING.ores.map((o) => [o.id, o]));
+
+export interface ForageDef {
+  id: string;
+  name: string;
+  sellPrice: number;
+  seasons: SeasonId[];
+  energy?: number;
+  color: string;
+  accent: string;
+}
+export const FORAGE = forageJson as unknown as { perArea: number; items: ForageDef[] };
 
 export const CROPS: CropDef[] = cropsJson.crops as CropDef[];
 export const CROP_BY_ID: Record<string, CropDef> = Object.fromEntries(CROPS.map((c) => [c.id, c]));
@@ -117,6 +153,31 @@ function buildItems(): Record<string, ItemDef> {
       sellPrice: p.price,
       buyPrice: 0,
       energy: 0,
+    };
+  }
+  for (const o of MINING.ores) {
+    db[`ore_${o.id}`] = {
+      id: `ore_${o.id}`,
+      name: o.name,
+      desc: `Dari gua. Harga jual ${o.sellPrice}G.`,
+      kind: 'ore',
+      stackable: true,
+      sellPrice: o.sellPrice,
+      buyPrice: 0,
+      energy: 0,
+    };
+  }
+  for (const f of FORAGE.items) {
+    db[`wild_${f.id}`] = {
+      id: `wild_${f.id}`,
+      name: f.name,
+      desc: f.energy ? `Tanaman liar. Makan untuk +${f.energy} energi. Harga jual ${f.sellPrice}G.` : `Tanaman liar. Harga jual ${f.sellPrice}G.`,
+      kind: 'forage',
+      stackable: true,
+      sellPrice: f.sellPrice,
+      buyPrice: 0,
+      energy: 0,
+      eatEnergy: f.energy,
     };
   }
   db[FEED.id] = {
@@ -198,6 +259,8 @@ export interface MapDef {
     pen: PenDef & { barn: { x: number; y: number; w: number; h: number } };
     npc: { id: string; spawn: Pt; route: Pt[] };
     regions: RegionDef[];
+    cave: { x: number; y: number; w: number; h: number; label: Pt; spots: Pt[] };
+    forage: { id: string; name: string; rects: { x: number; y: number; w: number; h: number }[] }[];
   };
 }
 export const MAP: MapDef = mapJson as MapDef;
